@@ -1,0 +1,188 @@
+==============================================================================
+  PHASE 1 : LANGUAGE SPECIFICATION AND GRAMMAR DESIGN  -  OBLION
+==============================================================================
+
+  Language name : OBLION   (source files: *.on)
+  Paradigm      : imperative, statically typed, block structured, case-sensitive
+  Program shape : OBLION <name> { <global declarations and FUNC definitions>  MAIN { ... } }
+
+--- 1.1 Keywords / reserved words -------------------------------------------
++-----------+---------------------+---------+-----------------+
+| keyword   | meaning             | keyword | meaning         |
++-----------+---------------------+---------+-----------------+
+| OBLION    | program header      | MAIN    | entry block     |
+| FUNC      | function definition | GIVE    | return          |
+| NUM       | integer type        | REAL    | floating type   |
+| LETTER    | character type      | TEXT    | string type     |
+| FLAG      | boolean type        | VOID    | no value        |
+| TRUE      | FLAG literal        | FALSE   | FLAG literal    |
+| IF        | conditional         | ELSE    | alternative     |
+| CHOOSE    | switch              | OPTION  | case label      |
+| OTHERWISE | default case        | STOP    | break           |
+| SKIP      | continue            | FOR     | counted loop    |
+| WHILE     | pre-test loop       | DO      | post-test loop  |
+| AND       | logical and (&&)    | OR      | logical or (||) |
+| NOT       | logical not (!)     | SHOW    | output          |
+| ASK       | input               |         |                 |
++-----------+---------------------+---------+-----------------+
+
+--- 1.2 Identifiers and naming conventions ----------------------------------
+  * regular definition:  id -> (letter | _) (letter | digit | _)*      maximum length 31
+  * case-sensitive: 'total' and 'Total' are different; keywords are UPPER-CASE and reserved
+  * convention: variables and functions in camelCase (sumArray), constants in UPPER case (PI)
+  * a name must be declared before use; it may not be redeclared in the same scope
+
+--- 1.3 Data types ----------------------------------------------------------
++-----------+-------------------------+---------+-----------------------+-------------+
+| type      | meaning                 | width   | literal examples      | default     |
++-----------+-------------------------+---------+-----------------------+-------------+
+| NUM       | 32-bit signed integer   | 4       | 0  42  2147483647     | 0           |
+| REAL      | double-precision float  | 8       | 3.14  2.5e-3  1e6     | 0.0         |
+| LETTER    | single character        | 1       | 'A'  '\n'  '\''       | '\0'        |
+| TEXT      | character string        | 8 (ref) | "hello\n"             | ""          |
+| FLAG      | boolean                 | 1       | TRUE  FALSE           | FALSE       |
+| T name[n] | 1-D array of n elements | n*width | NUM a[3] = {1, 2, 3}; | all default |
++-----------+-------------------------+---------+-----------------------+-------------+
+  implicit (widening) conversions: LETTER -> NUM -> REAL, LETTER -> TEXT
+  explicit conversions use the type name as a function: NUM(3.9) = 3, REAL(5), LETTER(65), TEXT(x), FLAG(n)
+
+--- 1.4 Operators, precedence and associativity (highest first) -------------
++-------+-------------------------------+-------------------------------------+-----------------+
+| level | operators                     | kind                                | associativity   |
++-------+-------------------------------+-------------------------------------+-----------------+
+| 1     | ( )  [ ]  f(...)  T(...)      | grouping, index, call, conversion   | left            |
+| 2     | -  +  NOT  !                  | unary                               | right           |
+| 3     | *  /  %                       | multiplicative                      | left            |
+| 4     | +  -                          | additive (+ also concatenates TEXT) | left            |
+| 5     | <  <=  >  >=                  | relational                          | non-associative |
+| 6     | ==  !=                        | equality                            | left            |
+| 7     | AND  &&                       | logical and (short-circuit)         | left            |
+| 8     | OR  ||                        | logical or (short-circuit)          | left            |
+| 9     | =  +=  -=  *=  /=  %=  ++  -- | assignment (statement level)        | right           |
++-------+-------------------------------+-------------------------------------+-----------------+
+  Precedence is encoded in the grammar by one non-terminal per level
+  (expr > and_expr > eq_expr > rel_expr > add_expr > mul_expr > unary > primary);
+  left associativity comes from left-recursive rules such as add_expr -> add_expr add_op mul_expr,
+  non-associativity of relational operators from rel_expr -> add_expr rel_op add_expr | add_expr.
+
+--- 1.5 Statements, comments and delimiters ---------------------------------
+  declaration   NUM a = 5, b;   REAL r = 2.5;   NUM v[5] = {1, 2, 3};
+  assignment    x = e;   x += e;   a[i] = e;   i++;   i--;
+  conditional   IF (cond) stmt   |   IF (cond) stmt ELSE stmt      (nested IF / ELSE IF allowed)
+  selection     CHOOSE (e) { OPTION 1: ... STOP;  OPTION 'A': ...  OTHERWISE: ... }
+  loops         FOR (NUM i = 0; i < n; i++) stmt    WHILE (cond) stmt    DO stmt WHILE (cond);
+  jumps         STOP;  (break)      SKIP;  (continue)      GIVE e;  (return)
+  functions     FUNC NUM add(NUM a, NUM b) { GIVE a + b; }     arrays parameters: NUM v[] (by reference)
+  input/output  ASK(x, a[i]);      SHOW("x = ", x);   (SHOW prints its arguments and a newline)
+  comments      // to end of line          /* multi-line */
+  delimiters    ;  ,  :  ( )  { }  [ ]
+
+--- 1.6 Grammar in BNF (grammar/oblion.bnf) ---------------------------------
+  program         -> OBLION id { global_list main_block }
+  global_list     -> global_list global_item | eps
+  global_item     -> var_decl | func_decl
+  main_block      -> MAIN block
+  func_decl       -> FUNC ret_type id ( param_opt ) block
+  ret_type        -> type | VOID
+  type            -> NUM | REAL | LETTER | TEXT | FLAG
+  param_opt       -> param_list | eps
+  param_list      -> param_list , param | param
+  param           -> type id | type id [ ]
+  var_decl        -> type declarator_list ;
+  declarator_list -> declarator_list , declarator | declarator
+  declarator      -> id | id = expr | id [ num_lit ] | id [ num_lit ] = { expr_list }
+  block           -> { stmt_list }
+  stmt_list       -> stmt_list stmt | eps
+  stmt            -> var_decl | id ( arg_opt ) ; | id asg_op expr ; | id [ expr ] asg_op expr ;
+                   | id ++ ; | id -- ; | if_stmt | switch_stmt | while_stmt | do_stmt | for_stmt
+                   | GIVE expr ; | GIVE ; | STOP ; | SKIP ; | SHOW ( expr_list ) ;
+                   | ASK ( lvalue_list ) ; | block
+  asg_op          -> = | += | -= | *= | /= | %=
+  if_stmt         -> IF ( expr ) stmt | IF ( expr ) stmt ELSE stmt
+  switch_stmt     -> CHOOSE ( expr ) { case_list default_opt }
+  case_list       -> case_list case_clause | eps
+  case_clause     -> OPTION case_label : stmt_list
+  case_label      -> num_lit | char_lit | - num_lit
+  default_opt     -> OTHERWISE : stmt_list | eps
+  while_stmt      -> WHILE ( expr ) stmt
+  do_stmt         -> DO stmt WHILE ( expr ) ;
+  for_stmt        -> FOR ( for_init ; expr ; for_update ) stmt
+  for_init        -> type declarator_list | id asg_op expr | id [ expr ] asg_op expr | id ++ | id --
+                   | eps
+  for_update      -> id asg_op expr | id [ expr ] asg_op expr | id ++ | id -- | eps
+  lvalue_list     -> lvalue_list , lvalue | lvalue
+  lvalue          -> id | id [ expr ]
+  arg_opt         -> expr_list | eps
+  expr_list       -> expr_list , expr | expr
+  expr            -> expr OR and_expr | and_expr
+  and_expr        -> and_expr AND eq_expr | eq_expr
+  eq_expr         -> eq_expr eq_op rel_expr | rel_expr
+  eq_op           -> == | !=
+  rel_expr        -> add_expr rel_op add_expr | add_expr
+  rel_op          -> < | <= | > | >=
+  add_expr        -> add_expr add_op mul_expr | mul_expr
+  add_op          -> + | -
+  mul_expr        -> mul_expr mul_op unary | unary
+  mul_op          -> * | / | %
+  unary           -> - unary | + unary | NOT unary | primary
+  primary         -> id | id [ expr ] | id ( arg_opt ) | ( expr ) | literal | type ( expr )
+  literal         -> num_lit | real_lit | char_lit | str_lit | TRUE | FALSE
+
+  126 productions, 45 non-terminals, 60 terminals, start symbol 'program'
+
+--- 1.7 Chomsky classification ----------------------------------------------
+  Classification: Type 2 (context-free), not Type 3
+  Every production has exactly ONE non-terminal on its left-hand side (A -> alpha),
+  so the grammar is context-free (Chomsky Type 2); no context is needed to apply a rule.
+  It is NOT regular: it is self-embedding.  Production 'block -> { stmt_list }' together with
+    stmt_list =>* ... block ...  gives  block =>* { ... block ... }, i.e. nested, balanced '{' '}' pairs.
+    Like the language  '{'^n x '}'^n  (n >= 0), such nesting is not regular (pumping lemma): a finite automaton cannot
+    recognise OBLION programs; a push-down automaton (the parser's stack) is required.
+  The lexical level (tokens) is regular (Type 3): every token class is described by a regular
+  expression and recognised by a finite automaton (see Phase 2).
+  The language is a deterministic context-free language: the grammar is LALR(1) once the single
+  dangling-else conflict is resolved (Phase 3).  Context-sensitive rules such as 'declare before
+  use' and type compatibility are NOT expressed in the grammar; they are checked by the semantic
+  analyser (Phase 4).
+
+--- 1.8 Ambiguities and how they are resolved -------------------------------
+  (1) Expressions.  The naive grammar  E -> E + E | E * E | ( E ) | id  is ambiguous ('a + b * c' has two
+      parse trees).  OBLION's grammar is stratified by precedence level (1.4), which removes the ambiguity.
+      Phase 3 also shows the ambiguous grammar's LR conflicts and their resolution by precedence and
+      associativity declarations (the YACC approach).
+  (2) Dangling else.  'IF (a) IF (b) s1; ELSE s2;' could attach ELSE to either IF.  Rule: ELSE belongs to
+      the NEAREST unmatched IF.  LL(1): the table entry M[if_stmt', ELSE] chooses 'ELSE stmt' over eps.
+      LR: the shift/reduce conflict on ELSE is resolved in favour of SHIFT.  Recursive descent: the parser
+      greedily consumes ELSE after the inner statement.
+  (3) Chained comparisons 'a < b < c' are made a syntax error (non-associative), avoiding the
+      surprising meaning '(a < b) < c' on FLAG values.
+  (4) Statements beginning with an identifier (call, assignment, array assignment, x++) share the
+      prefix 'id'; left factoring gives  stmt -> id stmt'  so one token of lookahead suffices.
+
+--- 1.9 Compiler architecture -----------------------------------------------
+
+     source.on
+        |
+        v
+  +---------------------+   tokens    +-----------------------+    AST     +-------------------------+
+  | 1. Lexical analyser |-----------> | 2. Syntax analyser    |----------> | 3. Semantic analyser    |
+  |  lexer.cpp          |             |  parser.cpp (RD)      |            |  semantic.cpp, symtab.h |
+  |  buffer pair + DFA  |             |  grammar.cpp  LL(1)   |            |  scopes, types, calls   |
+  +---------------------+             |  lr.cpp LR/SLR/LALR   |            |  sdd.cpp (SDD/SDT, DAG) |
+                                      +-----------------------+            +-------------------------+
+                                                                                 | decorated AST
+                                                                                 v
+  +---------------------+  ORVM asm   +-----------------------+  opt. TAC  +-------------------------+
+  | 7. Target code gen. |<----------- | 6. Code optimiser     |<---------- | 5. Intermediate code    |
+  |  codegen.cpp        |             |  optimizer.cpp        |            |  tac.cpp (quadruples)   |
+  |  instr. selection,  |             |  loopopt.cpp          |            |  syntax-directed        |
+  |  getReg, peephole   |             |  blocks, CFG, DAG,    |            |  translation            |
+  +---------------------+             |  data-flow analyses   |            +-------------------------+
+        |                             +-----------------------+
+        v
+  +---------------------+
+  |  ORVM simulator     |   vm.cpp : registers, frames, run-time stack, I/O
+  +---------------------+
+
+  Cross-cutting: Diagnostics (all phases report errors with line/column), SymbolTable (phases 4-7),
+  report1.cpp / report2.cpp (one report file per phase), main.cpp (driver, command-line options).

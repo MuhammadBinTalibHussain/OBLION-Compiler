@@ -1,0 +1,13 @@
+// errors_runtime.on - compiles fine but fails while running on the ORVM
+OBLION RunErrors {
+    FUNC NUM get(NUM v[], NUM i) { GIVE v[i]; }
+
+    MAIN {
+        NUM data[4] = {10, 20, 30, 40};
+        NUM i = 0;
+        WHILE (i <= 4) {                      // off-by-one: i == 4 is outside data[0..3]
+            SHOW("data[", i, "] = ", get(data, i));
+            i++;
+        }
+    }
+}

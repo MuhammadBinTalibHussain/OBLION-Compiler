@@ -1,0 +1,177 @@
+==============================================================================
+  PHASE 6 : CODE OPTIMIZATION
+==============================================================================
+
+--- 6.1 Basic blocks and control-flow graph of the ORIGINAL code ------------
+  Leaders: (1) the first instruction, (2) every jump target (label), (3) every instruction after a jump
+  or return.  A block runs from a leader up to (not including) the next leader.
+
+  Function get: 1 basic blocks
+  B0   (quads 0..2)   pred: {}   succ: {}
+          t1 = i * 4
+          t2 = v[t1]
+          return t2
+
+  Function main: 4 basic blocks
+  B0   (quads 0..4)   pred: {}   succ: {B1}
+          data[0] = 10
+          data[4] = 20
+          data[8] = 30
+          data[12] = 40
+          i = 0
+  B1   (quads 5..6)   pred: {B0,B2}   succ: {B3,B2}
+        L1:
+          if i > 4 goto L2
+  B2   (quads 7..16)   pred: {B1}   succ: {B1}
+          print "data["
+          print i
+          print "] = "
+          param &data
+          param i
+          t1 = call get, 2
+          print t1
+          println
+          i = i + 1
+          goto L1
+  B3   (quads 17..18)   pred: {B1}   succ: {}
+        L2:
+          return
+
+
+--- 6.2 DAG representation of the basic blocks (original code) --------------
+  get / B0:
+      n0:   leaf i0                 
+      n1:   const 4                 
+      n2:   [*] n0, n1               labels: t1
+      n3:   leaf v0                 
+      n4:   [=[]] n3, n2             labels: t2
+      n5:   [return] n4             
+
+  (leaf x0 = initial value of x on entry to the block; 'labels' = names holding the node's value at
+   the end of the block.  A node with several labels, or reached twice, is a common subexpression.)
+
+--- 6.3 Loops (dominators and back edges) -----------------------------------
+  [main] natural loop: header B1, blocks {B1, B2}, back edge B2 -> B1
+
+--- 6.4 Optimisations applied (each change shown as  before  =>  after) -----
+
+  [1] Constant folding & algebraic simplification   (0 changes)
+  Operations whose operands are constants are evaluated at compile time (4 * 8 => 32), identities such as
+  x+0, x*1, x*0, x-x are simplified, and conditional jumps on constant conditions become 'goto' or vanish.
+      (no opportunity in this program)
+
+  [2] Constant propagation (global)   (0 changes)
+  Iterative forward data-flow analysis over the CFG with the lattice UNDEF > CONST c > NAC.  Uses of a
+  variable whose value is the same constant on every path are replaced by that constant (enables folding).
+      (no opportunity in this program)
+
+  [3] Copy propagation (global)   (0 changes)
+  Available-copies analysis: after 'x = y', later uses of x are replaced by y while neither x nor y is
+  redefined on any path; the copy then often becomes dead.
+      (no opportunity in this program)
+
+  [4] Common subexpression elimination (local, DAG-based)   (0 changes)
+  Each basic block is turned into a DAG (value numbering).  If an expression node already exists and its
+  value is still held by some name, the recomputation is replaced by a copy from that name.
+      (no opportunity in this program)
+
+  [5] Common subexpression elimination (global, available expressions)   (0 changes)
+  Available-expressions analysis across blocks: an expression computed on every path to a point (and not
+  killed) is saved in a new temporary at each computation and reused instead of recomputed.
+      (no opportunity in this program)
+
+  [6] Dead-code elimination (liveness)   (0 changes)
+  Backward live-variable analysis; an assignment whose target is never used afterwards (and has no side
+  effect) is deleted.  Repeated until nothing changes.
+      (no opportunity in this program)
+
+  [7] Unreachable code & jump optimization   (0 changes)
+  Blocks not reachable from the entry are removed; jumps to jumps are threaded; 'if c goto L1; goto L2; L1:'
+  becomes 'ifNot c goto L2'; jumps to the next instruction and unused labels are deleted.
+      (no opportunity in this program)
+
+  [8] Loop-invariant code motion   (0 changes)
+  Natural loops are found from back edges (n -> h where h dominates n).  Computations whose operands do not
+  change inside the loop are moved to a new preheader block, so they run once instead of every iteration.
+      (no opportunity in this program)
+
+  [9] Strength reduction of induction variables   (0 changes)
+  For a basic induction variable i (i = i +/- c only) a derived value t = i * k is replaced by a new
+  variable s initialised to i*k in the preheader and increased by c*k next to every update of i:
+  an expensive multiplication per iteration becomes an addition.
+      (no opportunity in this program)
+
+  [10] Machine-dependent optimisation: peephole optimisation of the target code (Phase 7).
+  Global optimisation = the data-flow based passes above (constant/copy propagation, global CSE,
+  liveness-based dead-code elimination, loop optimisation), iterated 2 rounds to a fixed point.
+
+--- 6.5 Optimized three-address code ----------------------------------------
+FUNCTION get(v, i)   returns NUM
+     1:   t1 = i * 4
+     2:   t2 = v[t1]
+     3:   return t2
+END get
+
+FUNCTION main()   returns VOID
+     1:   data[0] = 10
+     2:   data[4] = 20
+     3:   data[8] = 30
+     4:   data[12] = 40
+     5:   i = 0
+  L1:
+     6:   if i > 4 goto L2
+     7:   print "data["
+     8:   print i
+     9:   print "] = "
+    10:   param &data
+    11:   param i
+    12:   t1 = call get, 2
+    13:   print t1
+    14:   println
+    15:   i = i + 1
+    16:   goto L1
+  L2:
+    17:   return
+END main
+
+
+--- 6.6 Original vs optimized, side by side ---------------------------------
+
+  FUNCTION get
+  ORIGINAL  (3 lines)                           | OPTIMIZED  (3 lines)
+  ----------------------------------------------+----------------------------------------------
+      t1 = i * 4                                |     t1 = i * 4
+      t2 = v[t1]                                |     t2 = v[t1]
+      return t2                                 |     return t2
+
+  FUNCTION main
+  ORIGINAL  (19 lines)                          | OPTIMIZED  (19 lines)
+  ----------------------------------------------+----------------------------------------------
+      data[0] = 10                              |     data[0] = 10
+      data[4] = 20                              |     data[4] = 20
+      data[8] = 30                              |     data[8] = 30
+      data[12] = 40                             |     data[12] = 40
+      i = 0                                     |     i = 0
+  L1:                                           | L1:
+      if i > 4 goto L2                          |     if i > 4 goto L2
+      print "data["                             |     print "data["
+      print i                                   |     print i
+      print "] = "                              |     print "] = "
+      param &data                               |     param &data
+      param i                                   |     param i
+      t1 = call get, 2                          |     t1 = call get, 2
+      print t1                                  |     print t1
+      println                                   |     println
+      i = i + 1                                 |     i = i + 1
+      goto L1                                   |     goto L1
+  L2:                                           | L2:
+      return                                    |     return
+
+--- 6.7 Summary -------------------------------------------------------------
++----------+------------+-----------+--------+---------------+--------------+
+| function | TAC before | TAC after | saved  | blocks before | blocks after |
++----------+------------+-----------+--------+---------------+--------------+
+| get      | 3          | 3         | 0      | 1             | 1            |
+| main     | 17         | 17        | 0      | 4             | 4            |
+| TOTAL    | 20         | 20        | 0 (0%) |               |              |
++----------+------------+-----------+--------+---------------+--------------+

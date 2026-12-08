@@ -1,0 +1,18 @@
+Program: Oblion  initial: O
+age = 20, height = 5.9, active = TRUE
+c = 16, d = 169, e = 1, avg = 6.5
+Eligible
+a is greater than b and 5
+logic works
+Wednesday
+Good
+FOR   sum 1..5 = 15
+WHILE first power of 2 >= 100 = 128
+DO-WHILE counter = 4
+scores[5] = 25, sum(primes) = 28
+square(7) = 49, square(1.5) = 2.25
+factorial(6) = 720
+grade(77) = B
+poly(5, 2) = 54, classify(4, 3) = 25, loopWork(5, 2) = 40
+primes: 2 3 5 7 11 
+area of circle r=2: 12.56636

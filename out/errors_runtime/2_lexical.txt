@@ -1,0 +1,167 @@
+==============================================================================
+  PHASE 2 : LEXICAL ANALYSIS
+==============================================================================
+
+--- 2.1 Regular definitions of the tokens -----------------------------------
+  letter      -> [A-Za-z]
+  digit       -> [0-9]
+  id          -> (letter | _)(letter | digit | _)*          (max 31 chars, not a keyword)
+  keyword     -> OBLION|MAIN|FUNC|GIVE|NUM|REAL|LETTER|TEXT|FLAG|VOID|TRUE|FALSE|IF|ELSE
+                 |CHOOSE|OPTION|OTHERWISE|STOP|SKIP|FOR|WHILE|DO|AND|OR|NOT|SHOW|ASK
+  num_lit     -> digit+
+  real_lit    -> digit+ . digit+ ( (e|E) (+|-)? digit+ )?  |  digit+ (e|E) (+|-)? digit+
+  char_lit    -> ' ( [^'\\\n] | escape ) '
+  str_lit     -> " ( [^"\\\n] | escape )* "
+  escape      -> \\ (n | t | 0 | \\ | " | ')
+  arith_op    -> + | - | * | / | % | ++ | --
+  assign_op   -> = | += | -= | *= | /= | %=
+  relop       -> == | != | < | <= | > | >=
+  logical_op  -> AND | OR | NOT | && | || | !
+  delimiter   -> ( | ) | { | } | [ | ] | ; | , | :
+  comment     -> // [^\n]*   |   /* ( [^*] | *+[^*/] )* *+ /
+  whitespace  -> ( blank | \t | \r | \n )+
+
+--- 2.2 Finite state machines used for token recognition --------------------
+  DFA 1: identifiers, keywords and numeric literals (table-driven, src/lexer.cpp)
+  classes: L=letter D=digit _=underscore .=dot E=e/E S=+/- O=other
+
++------------+----+----+----+----+----+----+---+-------------------+
+| state      | L  | D  | _  | .  | E  | S  | O | accepting         |
++------------+----+----+----+----+----+----+---+-------------------+
+| q0 start   | q1 | q2 | q1 | -  | q1 | -  | - | no                |
+| q1 ident   | q1 | q1 | q1 | -  | q1 | -  | - | yes: ID / keyword |
+| q2 int     | -  | q2 | -  | q3 | q5 | -  | - | yes: NUM_LIT      |
+| q3 dot     | -  | q4 | -  | -  | -  | -  | - | no                |
+| q4 frac    | -  | q4 | -  | -  | q5 | -  | - | yes: REAL_LIT     |
+| q5 exp     | -  | q7 | -  | -  | -  | q6 | - | no                |
+| q6 expsign | -  | q7 | -  | -  | -  | -  | - | no                |
+| q7 expdig  | -  | q7 | -  | -  | -  | -  | - | yes: REAL_LIT     |
++------------+----+----+----+----+----+----+---+-------------------+
+
+  DFA 2: operators (hand-coded, one-character lookahead + retract)
+    q0 --'+'--> q1 --'+'--> [++]   q1 --'='--> [+=]   q1 --other/retract--> [+]
+    q0 --'-'--> q2 --'-'--> [--]   q2 --'='--> [-=]   q2 --other/retract--> [-]
+    q0 --'*'|'/'|'%'--> q3 --'='--> [op=]             q3 --other/retract--> [op]
+    q0 --'='--> q4 --'='--> [==]   q4 --other/retract--> [=]
+    q0 --'!'--> q5 --'='--> [!=]   q5 --other/retract--> [! = NOT]
+    q0 --'<'--> q6 --'='--> [<=]   q6 --other/retract--> [<]
+    q0 --'>'--> q7 --'='--> [>=]   q7 --other/retract--> [>]
+    q0 --'&'--> q8 --'&'--> [&& = AND]   q8 --other--> LEXICAL ERROR
+    q0 --'|'--> q9 --'|'--> [|| = OR]    q9 --other--> LEXICAL ERROR
+
+  DFA 3: literals and comments
+    q0 --'"'--> s1 --[^"\\\n]--> s1 --'\\'--> s2 --esc--> s1 --'"'--> [str_lit]   s1 --\n|EOF--> ERROR
+    q0 --'\''--> c1 --char|esc--> c2 --'\''--> [char_lit]                       otherwise ERROR
+    q0 --'/'--> m1 --'/'--> m2 --[^\n]--> m2 --\n--> (skip comment)
+                 m1 --'*'--> m3 --'*'--> m4 --'/'--> (skip comment)   m3/m4 --EOF--> ERROR
+
+--- 2.3 Input buffering -----------------------------------------------------
+  Scheme: buffer pair with sentinels.  Two halves of N = 64 characters, each followed
+  by a '\0' sentinel.  The forward pointer needs only ONE test per character (is it the sentinel?);
+  at a sentinel the other half is reloaded (unless it is still valid after a retract).
+  The lexer retracts (moves 'forward' back) after reading one character of lookahead, e.g. for
+  '<' vs '<=' or at the end of identifiers and numbers.
+  Source size: 388 characters, buffer half loads: 7
+
+--- 2.4 Token stream (token, lexeme) ----------------------------------------
++----+----------+---------------+---------+-----------+--------------+
+| #  | line:col | token class   | token   | lexeme    | value        |
++----+----------+---------------+---------+-----------+--------------+
+| 1  | 2:1      | KEYWORD       | OBLION  | OBLION    |              |
+| 2  | 2:8      | IDENTIFIER    | id      | RunErrors |              |
+| 3  | 2:18     | DELIMITER     | {       | {         |              |
+| 4  | 3:5      | KEYWORD       | FUNC    | FUNC      |              |
+| 5  | 3:10     | KEYWORD       | NUM     | NUM       |              |
+| 6  | 3:14     | IDENTIFIER    | id      | get       |              |
+| 7  | 3:17     | DELIMITER     | (       | (         |              |
+| 8  | 3:18     | KEYWORD       | NUM     | NUM       |              |
+| 9  | 3:22     | IDENTIFIER    | id      | v         |              |
+| 10 | 3:23     | DELIMITER     | [       | [         |              |
+| 11 | 3:24     | DELIMITER     | ]       | ]         |              |
+| 12 | 3:25     | DELIMITER     | ,       | ,         |              |
+| 13 | 3:27     | KEYWORD       | NUM     | NUM       |              |
+| 14 | 3:31     | IDENTIFIER    | id      | i         |              |
+| 15 | 3:32     | DELIMITER     | )       | )         |              |
+| 16 | 3:34     | DELIMITER     | {       | {         |              |
+| 17 | 3:36     | KEYWORD       | GIVE    | GIVE      |              |
+| 18 | 3:41     | IDENTIFIER    | id      | v         |              |
+| 19 | 3:42     | DELIMITER     | [       | [         |              |
+| 20 | 3:43     | IDENTIFIER    | id      | i         |              |
+| 21 | 3:44     | DELIMITER     | ]       | ]         |              |
+| 22 | 3:45     | DELIMITER     | ;       | ;         |              |
+| 23 | 3:47     | DELIMITER     | }       | }         |              |
+| 24 | 5:5      | KEYWORD       | MAIN    | MAIN      |              |
+| 25 | 5:10     | DELIMITER     | {       | {         |              |
+| 26 | 6:9      | KEYWORD       | NUM     | NUM       |              |
+| 27 | 6:13     | IDENTIFIER    | id      | data      |              |
+| 28 | 6:17     | DELIMITER     | [       | [         |              |
+| 29 | 6:18     | NUM_LITERAL   | num_lit | 4         | NUM 4        |
+| 30 | 6:19     | DELIMITER     | ]       | ]         |              |
+| 31 | 6:21     | ASSIGN_OP     | =       | =         |              |
+| 32 | 6:23     | DELIMITER     | {       | {         |              |
+| 33 | 6:24     | NUM_LITERAL   | num_lit | 10        | NUM 10       |
+| 34 | 6:26     | DELIMITER     | ,       | ,         |              |
+| 35 | 6:28     | NUM_LITERAL   | num_lit | 20        | NUM 20       |
+| 36 | 6:30     | DELIMITER     | ,       | ,         |              |
+| 37 | 6:32     | NUM_LITERAL   | num_lit | 30        | NUM 30       |
+| 38 | 6:34     | DELIMITER     | ,       | ,         |              |
+| 39 | 6:36     | NUM_LITERAL   | num_lit | 40        | NUM 40       |
+| 40 | 6:38     | DELIMITER     | }       | }         |              |
+| 41 | 6:39     | DELIMITER     | ;       | ;         |              |
+| 42 | 7:9      | KEYWORD       | NUM     | NUM       |              |
+| 43 | 7:13     | IDENTIFIER    | id      | i         |              |
+| 44 | 7:15     | ASSIGN_OP     | =       | =         |              |
+| 45 | 7:17     | NUM_LITERAL   | num_lit | 0         | NUM 0        |
+| 46 | 7:18     | DELIMITER     | ;       | ;         |              |
+| 47 | 8:9      | KEYWORD       | WHILE   | WHILE     |              |
+| 48 | 8:15     | DELIMITER     | (       | (         |              |
+| 49 | 8:16     | IDENTIFIER    | id      | i         |              |
+| 50 | 8:18     | RELATIONAL_OP | <=      | <=        |              |
+| 51 | 8:21     | NUM_LITERAL   | num_lit | 4         | NUM 4        |
+| 52 | 8:22     | DELIMITER     | )       | )         |              |
+| 53 | 8:24     | DELIMITER     | {       | {         |              |
+| 54 | 9:13     | KEYWORD       | SHOW    | SHOW      |              |
+| 55 | 9:17     | DELIMITER     | (       | (         |              |
+| 56 | 9:18     | TEXT_LITERAL  | str_lit | "data["   | TEXT "data[" |
+| 57 | 9:25     | DELIMITER     | ,       | ,         |              |
+| 58 | 9:27     | IDENTIFIER    | id      | i         |              |
+| 59 | 9:28     | DELIMITER     | ,       | ,         |              |
+| 60 | 9:30     | TEXT_LITERAL  | str_lit | "] = "    | TEXT "] = "  |
+| 61 | 9:36     | DELIMITER     | ,       | ,         |              |
+| 62 | 9:38     | IDENTIFIER    | id      | get       |              |
+| 63 | 9:41     | DELIMITER     | (       | (         |              |
+| 64 | 9:42     | IDENTIFIER    | id      | data      |              |
+| 65 | 9:46     | DELIMITER     | ,       | ,         |              |
+| 66 | 9:48     | IDENTIFIER    | id      | i         |              |
+| 67 | 9:49     | DELIMITER     | )       | )         |              |
+| 68 | 9:50     | DELIMITER     | )       | )         |              |
+| 69 | 9:51     | DELIMITER     | ;       | ;         |              |
+| 70 | 10:13    | IDENTIFIER    | id      | i         |              |
+| 71 | 10:14    | ARITH_OP      | ++      | ++        |              |
+| 72 | 10:16    | DELIMITER     | ;       | ;         |              |
+| 73 | 11:9     | DELIMITER     | }       | }         |              |
+| 74 | 12:5     | DELIMITER     | }       | }         |              |
+| 75 | 13:1     | DELIMITER     | }       | }         |              |
++----+----------+---------------+---------+-----------+--------------+
+
+  Token counts:  ARITH_OP=1  ASSIGN_OP=2  DELIMITER=37  EOF=1  IDENTIFIER=14  KEYWORD=11  NUM_LITERAL=7  RELATIONAL_OP=1  TEXT_LITERAL=2
+
+--- 2.5 Identifier table (lexemes recognised as identifiers, not keywords) --
++------------+-------------+------------+
+| identifier | occurrences | lines      |
++------------+-------------+------------+
+| RunErrors  | 1           | 2          |
+| data       | 2           | 6,9        |
+| get        | 2           | 3,9        |
+| i          | 7           | 3,7,8,9,10 |
+| v          | 2           | 3          |
++------------+-------------+------------+
+  Keyword recognition: an identifier lexeme is looked up in the keyword table; e.g. 'SHOW' becomes
+  the reserved token SHOW, while 'show' (lower case) would be an ordinary identifier.
+
+--- 2.6 Lexical errors ------------------------------------------------------
+  none
+  Handled errors: illegal characters, unterminated TEXT/LETTER literals and comments, empty or
+  multi-character LETTER literals, invalid escape sequences, malformed numbers (3. / 1e+),
+  identifiers starting with a digit (9abc), over-long identifiers, NUM literals out of range.
+  Recovery: panic mode - the offending characters are skipped and scanning continues.

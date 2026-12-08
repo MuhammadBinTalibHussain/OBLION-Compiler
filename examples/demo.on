@@ -1,0 +1,163 @@
+/* ==========================================================
+   demo.on  -  showcase of every OBLION language feature
+   ========================================================== */
+OBLION Showcase {
+
+    // ---------- global declarations ----------
+    NUM counter = 0;
+    REAL PI = 3.14159;
+    NUM primes[5] = {2, 3, 5, 7, 11};
+
+    // ---------- functions (with overloading) ----------
+    FUNC NUM square(NUM x) {
+        GIVE x * x;
+    }
+
+    FUNC REAL square(REAL x) {          // overload: same name, REAL parameter
+         x=5+9*2+9*2;
+        GIVE x * x;
+    }
+
+    FUNC NUM factorial(NUM n) {         // recursion
+        IF (n <= 1) GIVE 1;
+        GIVE n * factorial(n - 1);
+    }
+
+    FUNC NUM sumArray(NUM arr[], NUM size) {   // array passed by reference
+        NUM total = 0;
+        FOR (NUM i = 0; i < size; i++) {
+            total += arr[i];
+        }
+        GIVE total;
+    }
+
+    FUNC VOID bump() {
+        counter = counter + 1;
+    }
+
+    // ---------- functions written to exercise the optimizer ----------
+    FUNC NUM poly(NUM x, NUM y) {
+        NUM p = (x + y) * (x + y) - (x - y) * (x - y);   // local common sub-expressions
+        NUM q = (x + y) * 2;                              // x + y computed again
+        NUM copy = q;                                     // copy propagation
+        GIVE p + copy;
+    }
+
+    FUNC NUM classify(NUM a, NUM b) {
+        NUM r = 0;
+        IF (a > b) r = a * b + 1;
+        ELSE r = a * b - 1;
+        GIVE r + a * b;                                   // a * b available on both paths (global CSE)
+    }
+
+    FUNC NUM loopWork(NUM n, NUM k) {
+        NUM s = 0;
+        NUM data[10];
+        FOR (NUM i = 0; i < n; i++) {
+            data[i] = k * 3 + i;                          // k * 3 is loop invariant, i * 4 is an induction variable
+            s = s + data[i];
+        }
+        GIVE s;
+    }
+
+    FUNC TEXT grade(NUM marks) {
+        IF (marks >= 85) GIVE "A";
+        ELSE IF (marks >= 70) GIVE "B";
+        ELSE IF (marks >= 50) GIVE "C";
+        ELSE GIVE "F";
+    }
+
+    MAIN {
+        // ---------- data types ----------
+        NUM age = 20;
+        REAL height = 5.9;
+        LETTER initial = 'O';
+        TEXT name = "Oblion";
+        FLAG active = TRUE;
+
+        SHOW("Program: ", name, "  initial: ", initial);
+        SHOW("age = ", age, ", height = ", height, ", active = ", active);
+
+        // ---------- arithmetic + constant expressions (optimizer folds these) ----------
+        NUM a = 10, b = 3;                  // one declaration, two names (L-attributed type passing)
+        NUM c = a + b * 2;
+        NUM d = (a + b) * (a + b);          // common sub-expression a + b
+        NUM e = a % b;
+        REAL avg = (a + b) / 2.0;           // NUM -> REAL implicit conversion
+        NUM unused = 4 * 8 - 2;             // dead code (never used)
+        SHOW("c = ", c, ", d = ", d, ", e = ", e, ", avg = ", avg);
+
+        // ---------- relational & logical ----------
+        IF (age >= 18 AND active) {
+            SHOW("Eligible");
+        } ELSE {
+            SHOW("Not Eligible");
+        }
+
+        // nested IF
+        IF (a > b) {
+            IF (a > 5) SHOW("a is greater than b and 5");
+            ELSE SHOW("a is greater than b only");
+        }
+
+        IF (NOT (a == b) OR b != 3) SHOW("logic works");
+
+        // ---------- switch ----------
+        NUM day = 3;
+        CHOOSE (day) {
+            OPTION 1: SHOW("Monday");   STOP;
+            OPTION 2: SHOW("Tuesday");  STOP;
+            OPTION 3: SHOW("Wednesday"); STOP;
+            OTHERWISE: SHOW("Another day");
+        }
+
+        LETTER g = 'B';
+        CHOOSE (g) {
+            OPTION 'A': SHOW("Excellent"); STOP;
+            OPTION 'B': SHOW("Good");      STOP;
+            OTHERWISE:  SHOW("Keep trying");
+        }
+
+        // ---------- loops ----------
+        NUM sum = 0;
+        FOR (NUM i = 1; i <= 5; i++) {
+            sum += i;
+        }
+        SHOW("FOR   sum 1..5 = ", sum);
+
+        NUM n = 1;
+        WHILE (n < 100) {
+            n = n * 2;
+        }
+        SHOW("WHILE first power of 2 >= 100 = ", n);
+
+        NUM k = 0;
+        DO {
+            k++;
+            IF (k == 2) SKIP;
+            bump();
+        } WHILE (k < 5);
+        SHOW("DO-WHILE counter = ", counter);
+
+        // ---------- arrays ----------
+        NUM scores[6];
+        FOR (NUM j = 0; j < 6; j++) {
+            scores[j] = NUM(j * j + PI * 0);   // explicit REAL -> NUM conversion
+        }
+        SHOW("scores[5] = ", scores[5], ", sum(primes) = ", sumArray(primes, 5));
+
+        // ---------- functions ----------
+        SHOW("square(7) = ", square(7), ", square(1.5) = ", square(1.5));
+        SHOW("factorial(6) = ", factorial(6));
+        SHOW("grade(77) = ", grade(77));
+        SHOW("poly(5, 2) = ", poly(5, 2), ", classify(4, 3) = ", classify(4, 3), ", loopWork(5, 2) = ", loopWork(5, 2));
+
+        // ---------- text concatenation (operator overloading) ----------
+        TEXT line = "";
+        FOR (NUM p = 0; p < 5; p++) {
+            line = line + primes[p] + " ";
+        }
+        SHOW("primes: ", line);
+        SHOW("area of circle r=2: ", PI * square(2.0));
+    }
+}

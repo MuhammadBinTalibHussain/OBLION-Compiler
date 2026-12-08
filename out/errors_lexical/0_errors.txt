@@ -1,0 +1,13 @@
+  [lexical error] line 4, col 24: illegal character '@'
+  [lexical error] line 5, col 13: invalid identifier '9lives' (identifiers cannot start with a digit)
+  [lexical error] line 6, col 20: malformed numeric literal '3.': digit expected after '.'
+  [lexical error] line 7, col 20: malformed numeric literal '1.5e+': digit expected in exponent
+  [lexical error] line 8, col 21: empty LETTER literal ''
+  [lexical error] line 9, col 21: LETTER literal 'ab' must contain exactly one character
+  [lexical error] line 10, col 18: unterminated TEXT literal (missing closing '"')
+  [lexical error] line 11, col 19: NUM literal '99999999999' out of range (max 2147483647)
+  [lexical error] line 12, col 23: illegal character '&' (did you mean '&&' or AND?)
+  [lexical error] line 13, col 25: invalid escape sequence '\q'
+  [lexical error] line 14, col 13: identifier 'averyveryveryverylongidentifiername' exceeds 31 characters
+  [lexical error] line 15, col 20: illegal character '#'
+  [lexical error] line 18, col 1: unterminated multi-line comment '/*'

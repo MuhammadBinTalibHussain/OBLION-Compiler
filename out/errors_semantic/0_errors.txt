@@ -1,0 +1,30 @@
+  [semantic error] line 7, col 14: function 'add(NUM, NUM)' is already defined at line 5
+  [semantic error] line 9, col 14: function 'noReturn' must GIVE a NUM value on every path
+  [semantic error] line 13, col 25: VOID function 'hello' cannot GIVE a value
+  [semantic error] line 17, col 13: redeclaration of 'x' (previously declared as variable NUM at line 16)
+  [semantic error] line 18, col 9: undeclared identifier 'y'
+  [semantic error] line 19, col 17: type mismatch in initialization of 'n': cannot convert REAL to NUM (narrowing is not implicit; use NUM(...) for an explicit conversion)
+  [semantic error] line 20, col 24: operator '-' cannot be applied to TEXT and NUM
+  [semantic error] line 21, col 20: type mismatch in initialization of 'f': cannot convert NUM to FLAG (narrowing is not implicit; use FLAG(...) for an explicit conversion)
+  [semantic error] line 22, col 13: IF condition must be FLAG, found NUM (use a comparison such as x != 0)
+  [semantic error] line 23, col 18: operator 'AND' cannot be applied to NUM and FLAG
+  [semantic error] line 24, col 17: no matching overload for add(NUM, NUM, NUM); candidates are: add(NUM, NUM), add(REAL, REAL)
+  [semantic error] line 25, col 17: VOID function 'hello' does not return a value and cannot be used in an expression
+  [semantic error] line 26, col 13: too many initializers for array 'arr[3]' (4 given)
+  [semantic error] line 27, col 13: array index 5 is out of bounds for 'arr[3]'
+  [semantic error] line 28, col 9: cannot assign to array 'arr' as a whole; assign elements a[i]
+  [semantic error] line 29, col 9: 'x' is not an array (declared NUM)
+  [semantic error] line 30, col 19: operator '%' requires NUM operands, found NUM and REAL
+  [semantic error] line 31, col 9: STOP used outside of a loop or CHOOSE
+  [semantic warning] line 32, col 9: unreachable statement (follows GIVE/STOP/SKIP)
+  [semantic error] line 34, col 13: duplicate OPTION label 1 (first at line 33)
+  [semantic error] line 35, col 13: OPTION label 'c' (LETTER) does not match selector type NUM
+  [semantic error] line 37, col 9: call to undeclared function 'undefinedFunc'
+  [semantic error] line 38, col 18: no matching overload for add(TEXT, TEXT); candidates are: add(NUM, NUM), add(REAL, REAL)
+  [semantic warning] line 19, col 13: variable 'n' is declared but never used
+  [semantic warning] line 20, col 14: variable 't' is declared but never used
+  [semantic warning] line 21, col 14: variable 'f' is declared but never used
+  [semantic warning] line 24, col 13: variable 'r' is declared but never used
+  [semantic warning] line 25, col 13: variable 's' is declared but never used
+  [semantic warning] line 30, col 13: variable 'm' is declared but never used
+  [semantic warning] line 38, col 14: variable 'z' is declared but never used

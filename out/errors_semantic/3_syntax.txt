@@ -1,0 +1,499 @@
+==============================================================================
+  PHASE 3 : SYNTAX ANALYSIS  (part 1: recursive descent, LL(1))
+==============================================================================
+
+--- 3.1 Recursive-descent parser (the parser that builds the AST) -----------
+  One procedure per non-terminal (src/parser.cpp), using the left-factored, non-left-recursive
+  grammar of 3.3; expression levels are implemented with loops  (add_expr -> mul_expr {add_op mul_expr}).
+  Result: program accepted, 248 tokens.
+  Error handling: panic-mode recovery; on an error the parser reports 'expected X but found Y',
+  skips to a synchronising token (';', '}', OPTION, a statement keyword) and continues.
+  First lines of the recursive-descent trace (complete trace in 3_rd_trace.txt):
+    > program   [lookahead: OBLION  line 2]
+      > global_item   [lookahead: NUM  line 3]
+        > var_decl   [lookahead: NUM  line 3]
+          > declarator   [lookahead: total  line 3]
+            > expr   [lookahead: 0  line 3]
+              > or_expr   [lookahead: 0  line 3]
+                > and_expr   [lookahead: 0  line 3]
+                  > eq_expr   [lookahead: 0  line 3]
+                    > rel_expr   [lookahead: 0  line 3]
+                      > add_expr   [lookahead: 0  line 3]
+                        > mul_expr   [lookahead: 0  line 3]
+                          > unary   [lookahead: 0  line 3]
+                            > primary   [lookahead: 0  line 3]
+      > global_item   [lookahead: FUNC  line 5]
+        > func_decl   [lookahead: FUNC  line 5]
+          > param   [lookahead: NUM  line 5]
+          > param   [lookahead: NUM  line 5]
+          > block   [lookahead: {  line 5]
+            > stmt   [lookahead: GIVE  line 5]
+              > return_stmt   [lookahead: GIVE  line 5]
+                > expr   [lookahead: a  line 5]
+                  > or_expr   [lookahead: a  line 5]
+                    > and_expr   [lookahead: a  line 5]
+                      > eq_expr   [lookahead: a  line 5]
+                        > rel_expr   [lookahead: a  line 5]
+                          > add_expr   [lookahead: a  line 5]
+                            > mul_expr   [lookahead: a  line 5]
+                              > unary   [lookahead: a  line 5]
+                                > primary   [lookahead: a  line 5]
+                            > mul_expr   [lookahead: b  line 5]
+                              > unary   [lookahead: b  line 5]
+                                > primary   [lookahead: b  line 5]
+      > global_item   [lookahead: FUNC  line 6]
+        > func_decl   [lookahead: FUNC  line 6]
+          > param   [lookahead: REAL  line 6]
+          > param   [lookahead: REAL  line 6]
+          > block   [lookahead: {  line 6]
+            > stmt   [lookahead: GIVE  line 6]
+              > return_stmt   [lookahead: GIVE  line 6]
+                > expr   [lookahead: a  line 6]
+                  > or_expr   [lookahead: a  line 6]
+                    > and_expr   [lookahead: a  line 6]
+                      > eq_expr   [lookahead: a  line 6]
+                        > rel_expr   [lookahead: a  line 6]
+                          > add_expr   [lookahead: a  line 6]
+
+--- 3.2 Left recursion elimination ------------------------------------------
+  Left-recursive non-terminals in the natural grammar: global_list param_list declarator_list stmt_list case_list lvalue_list expr_list expr and_expr eq_expr add_expr mul_expr 
+  Algorithm: order the non-terminals A1..An; for each Ai substitute every Aj (j < i) that can derive
+  Ai in leftmost position (indirect recursion), then remove immediate recursion:
+      A -> A a | b    ==>    A -> b A'    A' -> a A' | eps
+
+  immediate left recursion in global_list:  global_list -> global_list global_item | eps
+        becomes  global_list -> global_list'   ;   global_list' -> global_item global_list' | eps
+  immediate left recursion in param_list:  param_list -> param_list , param | param
+        becomes  param_list -> param param_list'   ;   param_list' -> , param param_list' | eps
+  immediate left recursion in declarator_list:  declarator_list -> declarator_list , declarator | declarator
+        becomes  declarator_list -> declarator declarator_list'   ;   declarator_list' -> , declarator declarator_list' | eps
+  immediate left recursion in stmt_list:  stmt_list -> stmt_list stmt | eps
+        becomes  stmt_list -> stmt_list'   ;   stmt_list' -> stmt stmt_list' | eps
+  immediate left recursion in case_list:  case_list -> case_list case_clause | eps
+        becomes  case_list -> case_list'   ;   case_list' -> case_clause case_list' | eps
+  immediate left recursion in lvalue_list:  lvalue_list -> lvalue_list , lvalue | lvalue
+        becomes  lvalue_list -> lvalue lvalue_list'   ;   lvalue_list' -> , lvalue lvalue_list' | eps
+  immediate left recursion in expr_list:  expr_list -> expr_list , expr | expr
+        becomes  expr_list -> expr expr_list'   ;   expr_list' -> , expr expr_list' | eps
+  immediate left recursion in expr:  expr -> expr OR and_expr | and_expr
+        becomes  expr -> and_expr expr'   ;   expr' -> OR and_expr expr' | eps
+  immediate left recursion in and_expr:  and_expr -> and_expr AND eq_expr | eq_expr
+        becomes  and_expr -> eq_expr and_expr'   ;   and_expr' -> AND eq_expr and_expr' | eps
+  immediate left recursion in eq_expr:  eq_expr -> eq_expr eq_op rel_expr | rel_expr
+        becomes  eq_expr -> rel_expr eq_expr'   ;   eq_expr' -> eq_op rel_expr eq_expr' | eps
+  immediate left recursion in add_expr:  add_expr -> add_expr add_op mul_expr | mul_expr
+        becomes  add_expr -> mul_expr add_expr'   ;   add_expr' -> add_op mul_expr add_expr' | eps
+  immediate left recursion in mul_expr:  mul_expr -> mul_expr mul_op unary | unary
+        becomes  mul_expr -> unary mul_expr'   ;   mul_expr' -> mul_op unary mul_expr' | eps
+
+  Indirect left recursion example (textbook):
+  S -> A a | b
+  A -> A c | S d | eps
+    substitute S into A (indirect left recursion A =>+ S ... =>+ A ...)
+    immediate left recursion in A:  A -> A c | A a d | b d | eps
+          becomes  A -> b d A' | A'   ;   A' -> c A' | a d A' | eps
+  result:
+  S  -> A a | b
+  A  -> b d A' | A'
+  A' -> c A' | a d A' | eps
+
+--- 3.3 Left factoring ------------------------------------------------------
+  A -> a b1 | a b2   ==>   A -> a A'    A' -> b1 | b2
+
+  left factor param: common prefix 'type id'  =>  param -> type id param'   ;   param' -> eps | [ ]
+  left factor declarator: common prefix 'id'  =>  declarator -> id declarator'   ;   declarator' -> eps | = expr | [ num_lit ] | [ num_lit ] = { expr_list }
+  left factor declarator': common prefix '[ num_lit ]'  =>  declarator' -> [ num_lit ] declarator''   ;   declarator'' -> eps | = { expr_list }
+  left factor stmt: common prefix 'id'  =>  stmt -> id stmt'   ;   stmt' -> ( arg_opt ) ; | asg_op expr ; | [ expr ] asg_op expr ; | ++ ; | -- ;
+  left factor stmt: common prefix 'GIVE'  =>  stmt -> GIVE stmt''   ;   stmt'' -> expr ; | ;
+  left factor if_stmt: common prefix 'IF ( expr ) stmt'  =>  if_stmt -> IF ( expr ) stmt if_stmt'   ;   if_stmt' -> eps | ELSE stmt
+  left factor for_init: common prefix 'id'  =>  for_init -> id for_init'   ;   for_init' -> asg_op expr | [ expr ] asg_op expr | ++ | --
+  left factor for_update: common prefix 'id'  =>  for_update -> id for_update'   ;   for_update' -> asg_op expr | [ expr ] asg_op expr | ++ | --
+  left factor lvalue: common prefix 'id'  =>  lvalue -> id lvalue'   ;   lvalue' -> eps | [ expr ]
+  left factor rel_expr: common prefix 'add_expr'  =>  rel_expr -> add_expr rel_expr'   ;   rel_expr' -> rel_op add_expr | eps
+  left factor primary: common prefix 'id'  =>  primary -> id primary'   ;   primary' -> eps | [ expr ] | ( arg_opt )
+
+  Transformed grammar used by the LL(1) parser:
+  program          -> OBLION id { global_list main_block }
+  global_list      -> global_list'
+  global_list'     -> global_item global_list' | eps
+  global_item      -> var_decl | func_decl
+  main_block       -> MAIN block
+  func_decl        -> FUNC ret_type id ( param_opt ) block
+  ret_type         -> type | VOID
+  type             -> NUM | REAL | LETTER | TEXT | FLAG
+  param_opt        -> param_list | eps
+  param_list       -> param param_list'
+  param_list'      -> , param param_list' | eps
+  param            -> type id param'
+  param'           -> eps | [ ]
+  var_decl         -> type declarator_list ;
+  declarator_list  -> declarator declarator_list'
+  declarator_list' -> , declarator declarator_list' | eps
+  declarator       -> id declarator'
+  declarator'      -> eps | = expr | [ num_lit ] declarator''
+  declarator''     -> eps | = { expr_list }
+  block            -> { stmt_list }
+  stmt_list        -> stmt_list'
+  stmt_list'       -> stmt stmt_list' | eps
+  stmt             -> var_decl | id stmt' | if_stmt | switch_stmt | while_stmt | do_stmt | for_stmt
+                    | GIVE stmt'' | STOP ; | SKIP ; | SHOW ( expr_list ) ; | ASK ( lvalue_list ) ;
+                    | block
+  stmt''           -> expr ; | ;
+  stmt'            -> ( arg_opt ) ; | asg_op expr ; | [ expr ] asg_op expr ; | ++ ; | -- ;
+  asg_op           -> = | += | -= | *= | /= | %=
+  if_stmt          -> IF ( expr ) stmt if_stmt'
+  if_stmt'         -> eps | ELSE stmt
+  switch_stmt      -> CHOOSE ( expr ) { case_list default_opt }
+  case_list        -> case_list'
+  case_list'       -> case_clause case_list' | eps
+  case_clause      -> OPTION case_label : stmt_list
+  case_label       -> num_lit | char_lit | - num_lit
+  default_opt      -> OTHERWISE : stmt_list | eps
+  while_stmt       -> WHILE ( expr ) stmt
+  do_stmt          -> DO stmt WHILE ( expr ) ;
+  for_stmt         -> FOR ( for_init ; expr ; for_update ) stmt
+  for_init         -> type declarator_list | id for_init' | eps
+  for_init'        -> asg_op expr | [ expr ] asg_op expr | ++ | --
+  for_update       -> id for_update' | eps
+  for_update'      -> asg_op expr | [ expr ] asg_op expr | ++ | --
+  lvalue_list      -> lvalue lvalue_list'
+  lvalue_list'     -> , lvalue lvalue_list' | eps
+  lvalue           -> id lvalue'
+  lvalue'          -> eps | [ expr ]
+  arg_opt          -> expr_list | eps
+  expr_list        -> expr expr_list'
+  expr_list'       -> , expr expr_list' | eps
+  expr             -> and_expr expr'
+  expr'            -> OR and_expr expr' | eps
+  and_expr         -> eq_expr and_expr'
+  and_expr'        -> AND eq_expr and_expr' | eps
+  eq_expr          -> rel_expr eq_expr'
+  eq_expr'         -> eq_op rel_expr eq_expr' | eps
+  eq_op            -> == | !=
+  rel_expr         -> add_expr rel_expr'
+  rel_expr'        -> rel_op add_expr | eps
+  rel_op           -> < | <= | > | >=
+  add_expr         -> mul_expr add_expr'
+  add_expr'        -> add_op mul_expr add_expr' | eps
+  add_op           -> + | -
+  mul_expr         -> unary mul_expr'
+  mul_expr'        -> mul_op unary mul_expr' | eps
+  mul_op           -> * | / | %
+  unary            -> - unary | + unary | NOT unary | primary
+  primary          -> id primary' | ( expr ) | literal | type ( expr )
+  primary'         -> eps | [ expr ] | ( arg_opt )
+  literal          -> num_lit | real_lit | char_lit | str_lit | TRUE | FALSE
+
+--- 3.4 FIRST and FOLLOW sets (transformed grammar) -------------------------
++------------------+----------+-------------------------------------------------------------------------------------------------------------+-------------------------------------------------------------------------------------------------------------------------------------------+
+| non-terminal     | nullable | FIRST                                                                                                       | FOLLOW                                                                                                                                    |
++------------------+----------+-------------------------------------------------------------------------------------------------------------+-------------------------------------------------------------------------------------------------------------------------------------------+
+| program          | no       | { OBLION }                                                                                                  | { $ }                                                                                                                                     |
+| global_list      | yes      | { FLAG, FUNC, LETTER, NUM, REAL, TEXT, eps }                                                                | { MAIN }                                                                                                                                  |
+| global_list'     | yes      | { FLAG, FUNC, LETTER, NUM, REAL, TEXT, eps }                                                                | { MAIN }                                                                                                                                  |
+| global_item      | no       | { FLAG, FUNC, LETTER, NUM, REAL, TEXT }                                                                     | { FLAG, FUNC, LETTER, MAIN, NUM, REAL, TEXT }                                                                                             |
+| main_block       | no       | { MAIN }                                                                                                    | { } }                                                                                                                                     |
+| func_decl        | no       | { FUNC }                                                                                                    | { FLAG, FUNC, LETTER, MAIN, NUM, REAL, TEXT }                                                                                             |
+| ret_type         | no       | { FLAG, LETTER, NUM, REAL, TEXT, VOID }                                                                     | { id }                                                                                                                                    |
+| type             | no       | { FLAG, LETTER, NUM, REAL, TEXT }                                                                           | { (, id }                                                                                                                                 |
+| param_opt        | yes      | { FLAG, LETTER, NUM, REAL, TEXT, eps }                                                                      | { ) }                                                                                                                                     |
+| param_list       | no       | { FLAG, LETTER, NUM, REAL, TEXT }                                                                           | { ) }                                                                                                                                     |
+| param_list'      | yes      | { ,, eps }                                                                                                  | { ) }                                                                                                                                     |
+| param            | no       | { FLAG, LETTER, NUM, REAL, TEXT }                                                                           | { ), , }                                                                                                                                  |
+| param'           | yes      | { [, eps }                                                                                                  | { ), , }                                                                                                                                  |
+| var_decl         | no       | { FLAG, LETTER, NUM, REAL, TEXT }                                                                           | { ASK, CHOOSE, DO, ELSE, FLAG, FOR, FUNC, GIVE, IF, LETTER, MAIN, NUM, OPTION, OTHERWISE, REAL, SHOW, SKIP, STOP, TEXT, WHILE, id, {, } } |
+| declarator_list  | no       | { id }                                                                                                      | { ; }                                                                                                                                     |
+| declarator_list' | yes      | { ,, eps }                                                                                                  | { ; }                                                                                                                                     |
+| declarator       | no       | { id }                                                                                                      | { ,, ; }                                                                                                                                  |
+| declarator'      | yes      | { =, [, eps }                                                                                               | { ,, ; }                                                                                                                                  |
+| declarator''     | yes      | { =, eps }                                                                                                  | { ,, ; }                                                                                                                                  |
+| block            | no       | { { }                                                                                                       | { ASK, CHOOSE, DO, ELSE, FLAG, FOR, FUNC, GIVE, IF, LETTER, MAIN, NUM, OPTION, OTHERWISE, REAL, SHOW, SKIP, STOP, TEXT, WHILE, id, {, } } |
+| stmt_list        | yes      | { ASK, CHOOSE, DO, FLAG, FOR, GIVE, IF, LETTER, NUM, REAL, SHOW, SKIP, STOP, TEXT, WHILE, id, {, eps }      | { OPTION, OTHERWISE, } }                                                                                                                  |
+| stmt_list'       | yes      | { ASK, CHOOSE, DO, FLAG, FOR, GIVE, IF, LETTER, NUM, REAL, SHOW, SKIP, STOP, TEXT, WHILE, id, {, eps }      | { OPTION, OTHERWISE, } }                                                                                                                  |
+| stmt             | no       | { ASK, CHOOSE, DO, FLAG, FOR, GIVE, IF, LETTER, NUM, REAL, SHOW, SKIP, STOP, TEXT, WHILE, id, { }           | { ASK, CHOOSE, DO, ELSE, FLAG, FOR, GIVE, IF, LETTER, NUM, OPTION, OTHERWISE, REAL, SHOW, SKIP, STOP, TEXT, WHILE, id, {, } }             |
+| stmt''           | no       | { (, +, -, ;, FALSE, FLAG, LETTER, NOT, NUM, REAL, TEXT, TRUE, char_lit, id, num_lit, real_lit, str_lit }   | { ASK, CHOOSE, DO, ELSE, FLAG, FOR, GIVE, IF, LETTER, NUM, OPTION, OTHERWISE, REAL, SHOW, SKIP, STOP, TEXT, WHILE, id, {, } }             |
+| stmt'            | no       | { %=, (, *=, ++, +=, --, -=, /=, =, [ }                                                                     | { ASK, CHOOSE, DO, ELSE, FLAG, FOR, GIVE, IF, LETTER, NUM, OPTION, OTHERWISE, REAL, SHOW, SKIP, STOP, TEXT, WHILE, id, {, } }             |
+| asg_op           | no       | { %=, *=, +=, -=, /=, = }                                                                                   | { (, +, -, FALSE, FLAG, LETTER, NOT, NUM, REAL, TEXT, TRUE, char_lit, id, num_lit, real_lit, str_lit }                                    |
+| if_stmt          | no       | { IF }                                                                                                      | { ASK, CHOOSE, DO, ELSE, FLAG, FOR, GIVE, IF, LETTER, NUM, OPTION, OTHERWISE, REAL, SHOW, SKIP, STOP, TEXT, WHILE, id, {, } }             |
+| if_stmt'         | yes      | { ELSE, eps }                                                                                               | { ASK, CHOOSE, DO, ELSE, FLAG, FOR, GIVE, IF, LETTER, NUM, OPTION, OTHERWISE, REAL, SHOW, SKIP, STOP, TEXT, WHILE, id, {, } }             |
+| switch_stmt      | no       | { CHOOSE }                                                                                                  | { ASK, CHOOSE, DO, ELSE, FLAG, FOR, GIVE, IF, LETTER, NUM, OPTION, OTHERWISE, REAL, SHOW, SKIP, STOP, TEXT, WHILE, id, {, } }             |
+| case_list        | yes      | { OPTION, eps }                                                                                             | { OTHERWISE, } }                                                                                                                          |
+| case_list'       | yes      | { OPTION, eps }                                                                                             | { OTHERWISE, } }                                                                                                                          |
+| case_clause      | no       | { OPTION }                                                                                                  | { OPTION, OTHERWISE, } }                                                                                                                  |
+| case_label       | no       | { -, char_lit, num_lit }                                                                                    | { : }                                                                                                                                     |
+| default_opt      | yes      | { OTHERWISE, eps }                                                                                          | { } }                                                                                                                                     |
+| while_stmt       | no       | { WHILE }                                                                                                   | { ASK, CHOOSE, DO, ELSE, FLAG, FOR, GIVE, IF, LETTER, NUM, OPTION, OTHERWISE, REAL, SHOW, SKIP, STOP, TEXT, WHILE, id, {, } }             |
+| do_stmt          | no       | { DO }                                                                                                      | { ASK, CHOOSE, DO, ELSE, FLAG, FOR, GIVE, IF, LETTER, NUM, OPTION, OTHERWISE, REAL, SHOW, SKIP, STOP, TEXT, WHILE, id, {, } }             |
+| for_stmt         | no       | { FOR }                                                                                                     | { ASK, CHOOSE, DO, ELSE, FLAG, FOR, GIVE, IF, LETTER, NUM, OPTION, OTHERWISE, REAL, SHOW, SKIP, STOP, TEXT, WHILE, id, {, } }             |
+| for_init         | yes      | { FLAG, LETTER, NUM, REAL, TEXT, id, eps }                                                                  | { ; }                                                                                                                                     |
+| for_init'        | no       | { %=, *=, ++, +=, --, -=, /=, =, [ }                                                                        | { ; }                                                                                                                                     |
+| for_update       | yes      | { id, eps }                                                                                                 | { ) }                                                                                                                                     |
+| for_update'      | no       | { %=, *=, ++, +=, --, -=, /=, =, [ }                                                                        | { ) }                                                                                                                                     |
+| lvalue_list      | no       | { id }                                                                                                      | { ) }                                                                                                                                     |
+| lvalue_list'     | yes      | { ,, eps }                                                                                                  | { ) }                                                                                                                                     |
+| lvalue           | no       | { id }                                                                                                      | { ), , }                                                                                                                                  |
+| lvalue'          | yes      | { [, eps }                                                                                                  | { ), , }                                                                                                                                  |
+| arg_opt          | yes      | { (, +, -, FALSE, FLAG, LETTER, NOT, NUM, REAL, TEXT, TRUE, char_lit, id, num_lit, real_lit, str_lit, eps } | { ) }                                                                                                                                     |
+| expr_list        | no       | { (, +, -, FALSE, FLAG, LETTER, NOT, NUM, REAL, TEXT, TRUE, char_lit, id, num_lit, real_lit, str_lit }      | { ), } }                                                                                                                                  |
+| expr_list'       | yes      | { ,, eps }                                                                                                  | { ), } }                                                                                                                                  |
+| expr             | no       | { (, +, -, FALSE, FLAG, LETTER, NOT, NUM, REAL, TEXT, TRUE, char_lit, id, num_lit, real_lit, str_lit }      | { ), ,, ;, ], } }                                                                                                                         |
+| expr'            | yes      | { OR, eps }                                                                                                 | { ), ,, ;, ], } }                                                                                                                         |
+| and_expr         | no       | { (, +, -, FALSE, FLAG, LETTER, NOT, NUM, REAL, TEXT, TRUE, char_lit, id, num_lit, real_lit, str_lit }      | { ), ,, ;, OR, ], } }                                                                                                                     |
+| and_expr'        | yes      | { AND, eps }                                                                                                | { ), ,, ;, OR, ], } }                                                                                                                     |
+| eq_expr          | no       | { (, +, -, FALSE, FLAG, LETTER, NOT, NUM, REAL, TEXT, TRUE, char_lit, id, num_lit, real_lit, str_lit }      | { ), ,, ;, AND, OR, ], } }                                                                                                                |
+| eq_expr'         | yes      | { !=, ==, eps }                                                                                             | { ), ,, ;, AND, OR, ], } }                                                                                                                |
+| eq_op            | no       | { !=, == }                                                                                                  | { (, +, -, FALSE, FLAG, LETTER, NOT, NUM, REAL, TEXT, TRUE, char_lit, id, num_lit, real_lit, str_lit }                                    |
+| rel_expr         | no       | { (, +, -, FALSE, FLAG, LETTER, NOT, NUM, REAL, TEXT, TRUE, char_lit, id, num_lit, real_lit, str_lit }      | { !=, ), ,, ;, ==, AND, OR, ], } }                                                                                                        |
+| rel_expr'        | yes      | { <, <=, >, >=, eps }                                                                                       | { !=, ), ,, ;, ==, AND, OR, ], } }                                                                                                        |
+| rel_op           | no       | { <, <=, >, >= }                                                                                            | { (, +, -, FALSE, FLAG, LETTER, NOT, NUM, REAL, TEXT, TRUE, char_lit, id, num_lit, real_lit, str_lit }                                    |
+| add_expr         | no       | { (, +, -, FALSE, FLAG, LETTER, NOT, NUM, REAL, TEXT, TRUE, char_lit, id, num_lit, real_lit, str_lit }      | { !=, ), ,, ;, <, <=, ==, >, >=, AND, OR, ], } }                                                                                          |
+| add_expr'        | yes      | { +, -, eps }                                                                                               | { !=, ), ,, ;, <, <=, ==, >, >=, AND, OR, ], } }                                                                                          |
+| add_op           | no       | { +, - }                                                                                                    | { (, +, -, FALSE, FLAG, LETTER, NOT, NUM, REAL, TEXT, TRUE, char_lit, id, num_lit, real_lit, str_lit }                                    |
+| mul_expr         | no       | { (, +, -, FALSE, FLAG, LETTER, NOT, NUM, REAL, TEXT, TRUE, char_lit, id, num_lit, real_lit, str_lit }      | { !=, ), +, ,, -, ;, <, <=, ==, >, >=, AND, OR, ], } }                                                                                    |
+| mul_expr'        | yes      | { %, *, /, eps }                                                                                            | { !=, ), +, ,, -, ;, <, <=, ==, >, >=, AND, OR, ], } }                                                                                    |
+| mul_op           | no       | { %, *, / }                                                                                                 | { (, +, -, FALSE, FLAG, LETTER, NOT, NUM, REAL, TEXT, TRUE, char_lit, id, num_lit, real_lit, str_lit }                                    |
+| unary            | no       | { (, +, -, FALSE, FLAG, LETTER, NOT, NUM, REAL, TEXT, TRUE, char_lit, id, num_lit, real_lit, str_lit }      | { !=, %, ), *, +, ,, -, /, ;, <, <=, ==, >, >=, AND, OR, ], } }                                                                           |
+| primary          | no       | { (, FALSE, FLAG, LETTER, NUM, REAL, TEXT, TRUE, char_lit, id, num_lit, real_lit, str_lit }                 | { !=, %, ), *, +, ,, -, /, ;, <, <=, ==, >, >=, AND, OR, ], } }                                                                           |
+| primary'         | yes      | { (, [, eps }                                                                                               | { !=, %, ), *, +, ,, -, /, ;, <, <=, ==, >, >=, AND, OR, ], } }                                                                           |
+| literal          | no       | { FALSE, TRUE, char_lit, num_lit, real_lit, str_lit }                                                       | { !=, %, ), *, +, ,, -, /, ;, <, <=, ==, >, >=, AND, OR, ], } }                                                                           |
++------------------+----------+-------------------------------------------------------------------------------------------------------------+-------------------------------------------------------------------------------------------------------------------------------------------+
+
+--- 3.5 LL(1) parsing table -------------------------------------------------
+  M[A, a] = A -> alpha   for every a in FIRST(alpha);  if alpha is nullable also for every a in FOLLOW(A).
+
+  M[program, {OBLION}] = program -> OBLION id { global_list main_block }
+  M[global_list, {FLAG FUNC LETTER MAIN NUM REAL TEXT}] = global_list -> global_list'
+  M[global_list', {FLAG FUNC LETTER NUM REAL TEXT}] = global_list' -> global_item global_list'
+  M[global_list', {MAIN}] = global_list' -> eps
+  M[global_item, {FLAG LETTER NUM REAL TEXT}] = global_item -> var_decl
+  M[global_item, {FUNC}] = global_item -> func_decl
+  M[main_block, {MAIN}] = main_block -> MAIN block
+  M[func_decl, {FUNC}] = func_decl -> FUNC ret_type id ( param_opt ) block
+  M[ret_type, {FLAG LETTER NUM REAL TEXT}] = ret_type -> type
+  M[ret_type, {VOID}] = ret_type -> VOID
+  M[type, {NUM}] = type -> NUM
+  M[type, {REAL}] = type -> REAL
+  M[type, {LETTER}] = type -> LETTER
+  M[type, {TEXT}] = type -> TEXT
+  M[type, {FLAG}] = type -> FLAG
+  M[param_opt, {FLAG LETTER NUM REAL TEXT}] = param_opt -> param_list
+  M[param_opt, {)}] = param_opt -> eps
+  M[param_list, {FLAG LETTER NUM REAL TEXT}] = param_list -> param param_list'
+  M[param_list', {,}] = param_list' -> , param param_list'
+  M[param_list', {)}] = param_list' -> eps
+  M[param, {FLAG LETTER NUM REAL TEXT}] = param -> type id param'
+  M[param', {) ,}] = param' -> eps
+  M[param', {[}] = param' -> [ ]
+  M[var_decl, {FLAG LETTER NUM REAL TEXT}] = var_decl -> type declarator_list ;
+  M[declarator_list, {id}] = declarator_list -> declarator declarator_list'
+  M[declarator_list', {,}] = declarator_list' -> , declarator declarator_list'
+  M[declarator_list', {;}] = declarator_list' -> eps
+  M[declarator, {id}] = declarator -> id declarator'
+  M[declarator', {, ;}] = declarator' -> eps
+  M[declarator', {=}] = declarator' -> = expr
+  M[declarator', {[}] = declarator' -> [ num_lit ] declarator''
+  M[declarator'', {, ;}] = declarator'' -> eps
+  M[declarator'', {=}] = declarator'' -> = { expr_list }
+  M[block, {{}] = block -> { stmt_list }
+  M[stmt_list, {ASK CHOOSE DO FLAG FOR GIVE IF LETTER NUM OPTION OTHERWISE REAL SHOW SKIP STOP TEXT WHILE id { }}] = stmt_list -> stmt_list'
+  M[stmt_list', {ASK CHOOSE DO FLAG FOR GIVE IF LETTER NUM REAL SHOW SKIP STOP TEXT WHILE id {}] = stmt_list' -> stmt stmt_list'
+  M[stmt_list', {OPTION OTHERWISE }}] = stmt_list' -> eps
+  M[stmt, {FLAG LETTER NUM REAL TEXT}] = stmt -> var_decl
+  M[stmt, {id}] = stmt -> id stmt'
+  M[stmt, {IF}] = stmt -> if_stmt
+  M[stmt, {CHOOSE}] = stmt -> switch_stmt
+  M[stmt, {WHILE}] = stmt -> while_stmt
+  M[stmt, {DO}] = stmt -> do_stmt
+  M[stmt, {FOR}] = stmt -> for_stmt
+  M[stmt, {GIVE}] = stmt -> GIVE stmt''
+  M[stmt, {STOP}] = stmt -> STOP ;
+  M[stmt, {SKIP}] = stmt -> SKIP ;
+  M[stmt, {SHOW}] = stmt -> SHOW ( expr_list ) ;
+  M[stmt, {ASK}] = stmt -> ASK ( lvalue_list ) ;
+  M[stmt, {{}] = stmt -> block
+  M[stmt'', {( + - FALSE FLAG LETTER NOT NUM REAL TEXT TRUE char_lit id num_lit real_lit str_lit}] = stmt'' -> expr ;
+  M[stmt'', {;}] = stmt'' -> ;
+  M[stmt', {(}] = stmt' -> ( arg_opt ) ;
+  M[stmt', {%= *= += -= /= =}] = stmt' -> asg_op expr ;
+  M[stmt', {[}] = stmt' -> [ expr ] asg_op expr ;
+  M[stmt', {++}] = stmt' -> ++ ;
+  M[stmt', {--}] = stmt' -> -- ;
+  M[asg_op, {=}] = asg_op -> =
+  M[asg_op, {+=}] = asg_op -> +=
+  M[asg_op, {-=}] = asg_op -> -=
+  M[asg_op, {*=}] = asg_op -> *=
+  M[asg_op, {/=}] = asg_op -> /=
+  M[asg_op, {%=}] = asg_op -> %=
+  M[if_stmt, {IF}] = if_stmt -> IF ( expr ) stmt if_stmt'
+  M[if_stmt', {ASK CHOOSE DO FLAG FOR GIVE IF LETTER NUM OPTION OTHERWISE REAL SHOW SKIP STOP TEXT WHILE id { }}] = if_stmt' -> eps
+  M[if_stmt', {ELSE}] = if_stmt' -> ELSE stmt
+  M[switch_stmt, {CHOOSE}] = switch_stmt -> CHOOSE ( expr ) { case_list default_opt }
+  M[case_list, {OPTION OTHERWISE }}] = case_list -> case_list'
+  M[case_list', {OPTION}] = case_list' -> case_clause case_list'
+  M[case_list', {OTHERWISE }}] = case_list' -> eps
+  M[case_clause, {OPTION}] = case_clause -> OPTION case_label : stmt_list
+  M[case_label, {num_lit}] = case_label -> num_lit
+  M[case_label, {char_lit}] = case_label -> char_lit
+  M[case_label, {-}] = case_label -> - num_lit
+  M[default_opt, {OTHERWISE}] = default_opt -> OTHERWISE : stmt_list
+  M[default_opt, {}}] = default_opt -> eps
+  M[while_stmt, {WHILE}] = while_stmt -> WHILE ( expr ) stmt
+  M[do_stmt, {DO}] = do_stmt -> DO stmt WHILE ( expr ) ;
+  M[for_stmt, {FOR}] = for_stmt -> FOR ( for_init ; expr ; for_update ) stmt
+  M[for_init, {FLAG LETTER NUM REAL TEXT}] = for_init -> type declarator_list
+  M[for_init, {id}] = for_init -> id for_init'
+  M[for_init, {;}] = for_init -> eps
+  M[for_init', {%= *= += -= /= =}] = for_init' -> asg_op expr
+  M[for_init', {[}] = for_init' -> [ expr ] asg_op expr
+  M[for_init', {++}] = for_init' -> ++
+  M[for_init', {--}] = for_init' -> --
+  M[for_update, {id}] = for_update -> id for_update'
+  M[for_update, {)}] = for_update -> eps
+  M[for_update', {%= *= += -= /= =}] = for_update' -> asg_op expr
+  M[for_update', {[}] = for_update' -> [ expr ] asg_op expr
+  M[for_update', {++}] = for_update' -> ++
+  M[for_update', {--}] = for_update' -> --
+  M[lvalue_list, {id}] = lvalue_list -> lvalue lvalue_list'
+  M[lvalue_list', {,}] = lvalue_list' -> , lvalue lvalue_list'
+  M[lvalue_list', {)}] = lvalue_list' -> eps
+  M[lvalue, {id}] = lvalue -> id lvalue'
+  M[lvalue', {) ,}] = lvalue' -> eps
+  M[lvalue', {[}] = lvalue' -> [ expr ]
+  M[arg_opt, {( + - FALSE FLAG LETTER NOT NUM REAL TEXT TRUE char_lit id num_lit real_lit str_lit}] = arg_opt -> expr_list
+  M[arg_opt, {)}] = arg_opt -> eps
+  M[expr_list, {( + - FALSE FLAG LETTER NOT NUM REAL TEXT TRUE char_lit id num_lit real_lit str_lit}] = expr_list -> expr expr_list'
+  M[expr_list', {,}] = expr_list' -> , expr expr_list'
+  M[expr_list', {) }}] = expr_list' -> eps
+  M[expr, {( + - FALSE FLAG LETTER NOT NUM REAL TEXT TRUE char_lit id num_lit real_lit str_lit}] = expr -> and_expr expr'
+  M[expr', {OR}] = expr' -> OR and_expr expr'
+  M[expr', {) , ; ] }}] = expr' -> eps
+  M[and_expr, {( + - FALSE FLAG LETTER NOT NUM REAL TEXT TRUE char_lit id num_lit real_lit str_lit}] = and_expr -> eq_expr and_expr'
+  M[and_expr', {AND}] = and_expr' -> AND eq_expr and_expr'
+  M[and_expr', {) , ; OR ] }}] = and_expr' -> eps
+  M[eq_expr, {( + - FALSE FLAG LETTER NOT NUM REAL TEXT TRUE char_lit id num_lit real_lit str_lit}] = eq_expr -> rel_expr eq_expr'
+  M[eq_expr', {!= ==}] = eq_expr' -> eq_op rel_expr eq_expr'
+  M[eq_expr', {) , ; AND OR ] }}] = eq_expr' -> eps
+  M[eq_op, {==}] = eq_op -> ==
+  M[eq_op, {!=}] = eq_op -> !=
+  M[rel_expr, {( + - FALSE FLAG LETTER NOT NUM REAL TEXT TRUE char_lit id num_lit real_lit str_lit}] = rel_expr -> add_expr rel_expr'
+  M[rel_expr', {< <= > >=}] = rel_expr' -> rel_op add_expr
+  M[rel_expr', {!= ) , ; == AND OR ] }}] = rel_expr' -> eps
+  M[rel_op, {<}] = rel_op -> <
+  M[rel_op, {<=}] = rel_op -> <=
+  M[rel_op, {>}] = rel_op -> >
+  M[rel_op, {>=}] = rel_op -> >=
+  M[add_expr, {( + - FALSE FLAG LETTER NOT NUM REAL TEXT TRUE char_lit id num_lit real_lit str_lit}] = add_expr -> mul_expr add_expr'
+  M[add_expr', {+ -}] = add_expr' -> add_op mul_expr add_expr'
+  M[add_expr', {!= ) , ; < <= == > >= AND OR ] }}] = add_expr' -> eps
+  M[add_op, {+}] = add_op -> +
+  M[add_op, {-}] = add_op -> -
+  M[mul_expr, {( + - FALSE FLAG LETTER NOT NUM REAL TEXT TRUE char_lit id num_lit real_lit str_lit}] = mul_expr -> unary mul_expr'
+  M[mul_expr', {% * /}] = mul_expr' -> mul_op unary mul_expr'
+  M[mul_expr', {!= ) + , - ; < <= == > >= AND OR ] }}] = mul_expr' -> eps
+  M[mul_op, {*}] = mul_op -> *
+  M[mul_op, {/}] = mul_op -> /
+  M[mul_op, {%}] = mul_op -> %
+  M[unary, {-}] = unary -> - unary
+  M[unary, {+}] = unary -> + unary
+  M[unary, {NOT}] = unary -> NOT unary
+  M[unary, {( FALSE FLAG LETTER NUM REAL TEXT TRUE char_lit id num_lit real_lit str_lit}] = unary -> primary
+  M[primary, {id}] = primary -> id primary'
+  M[primary, {(}] = primary -> ( expr )
+  M[primary, {FALSE TRUE char_lit num_lit real_lit str_lit}] = primary -> literal
+  M[primary, {FLAG LETTER NUM REAL TEXT}] = primary -> type ( expr )
+  M[primary', {!= % ) * + , - / ; < <= == > >= AND OR ] }}] = primary' -> eps
+  M[primary', {[}] = primary' -> [ expr ]
+  M[primary', {(}] = primary' -> ( arg_opt )
+  M[literal, {num_lit}] = literal -> num_lit
+  M[literal, {real_lit}] = literal -> real_lit
+  M[literal, {char_lit}] = literal -> char_lit
+  M[literal, {str_lit}] = literal -> str_lit
+  M[literal, {TRUE}] = literal -> TRUE
+  M[literal, {FALSE}] = literal -> FALSE
+
+  Conflicts: 1
+  M[if_stmt', ELSE] = { if_stmt' -> eps  ,  if_stmt' -> ELSE stmt }
+      resolved: choose 'if_stmt' -> ELSE stmt' (non-empty alternative; for IF this is the
+      dangling-else rule: ELSE is matched with the nearest unmatched IF)
+  => the grammar is LL(1) after resolving the dangling-else entry.
+
+--- 3.6 Table-driven LL(1) parse of the program -----------------------------
+  Result: ACCEPTED in 1160 steps.
+  stack (top at right)                            | input                             | action
+  $ program                                       | OBLION id { NUM id = ...          | program -> OBLION id { global_list main_block }
+  $ } main_block global_list { id OBLION          | OBLION id { NUM id = ...          | match OBLION
+  $ } main_block global_list { id                 | id { NUM id = num_lit ...         | match id
+  $ } main_block global_list {                    | { NUM id = num_lit ; ...          | match {
+  $ } main_block global_list                      | NUM id = num_lit ; FUNC ...       | global_list -> global_list'
+  $ } main_block global_list'                     | NUM id = num_lit ; FUNC ...       | global_list' -> global_item global_list'
+  $ } main_block global_list' global_item         | NUM id = num_lit ; FUNC ...       | global_item -> var_decl
+  $ } main_block global_list' var_decl            | NUM id = num_lit ; FUNC ...       | var_decl -> type declarator_list ;
+  ..._block global_list' ; declarator_list type   | NUM id = num_lit ; FUNC ...       | type -> NUM
+  ...n_block global_list' ; declarator_list NUM   | NUM id = num_lit ; FUNC ...       | match NUM
+  $ } main_block global_list' ; declarator_list   | id = num_lit ; FUNC NUM ...       | declarator_list -> declarator declarator_list'
+  ...global_list' ; declarator_list' declarator   | id = num_lit ; FUNC NUM ...       | declarator -> id declarator'
+  ...al_list' ; declarator_list' declarator' id   | id = num_lit ; FUNC NUM ...       | match id
+  ...lobal_list' ; declarator_list' declarator'   | = num_lit ; FUNC NUM id ...       | declarator' -> = expr
+  ...ock global_list' ; declarator_list' expr =   | = num_lit ; FUNC NUM id ...       | match =
+  ...block global_list' ; declarator_list' expr   | num_lit ; FUNC NUM id ( ...       | expr -> and_expr expr'
+  ...al_list' ; declarator_list' expr' and_expr   | num_lit ; FUNC NUM id ( ...       | and_expr -> eq_expr and_expr'
+  ...; declarator_list' expr' and_expr' eq_expr   | num_lit ; FUNC NUM id ( ...       | eq_expr -> rel_expr eq_expr'
+  ...or_list' expr' and_expr' eq_expr' rel_expr   | num_lit ; FUNC NUM id ( ...       | rel_expr -> add_expr rel_expr'
+  ...xpr' and_expr' eq_expr' rel_expr' add_expr   | num_lit ; FUNC NUM id ( ...       | add_expr -> mul_expr add_expr'
+  ...xpr' eq_expr' rel_expr' add_expr' mul_expr   | num_lit ; FUNC NUM id ( ...       | mul_expr -> unary mul_expr'
+  ..._expr' rel_expr' add_expr' mul_expr' unary   | num_lit ; FUNC NUM id ( ...       | unary -> primary
+  ...xpr' rel_expr' add_expr' mul_expr' primary   | num_lit ; FUNC NUM id ( ...       | primary -> literal
+  ...xpr' rel_expr' add_expr' mul_expr' literal   | num_lit ; FUNC NUM id ( ...       | literal -> num_lit
+  ...xpr' rel_expr' add_expr' mul_expr' num_lit   | num_lit ; FUNC NUM id ( ...       | match num_lit
+  ...pr' eq_expr' rel_expr' add_expr' mul_expr'   | ; FUNC NUM id ( NUM ...           | mul_expr' -> eps
+  ...pr' and_expr' eq_expr' rel_expr' add_expr'   | ; FUNC NUM id ( NUM ...           | add_expr' -> eps
+  ...r_list' expr' and_expr' eq_expr' rel_expr'   | ; FUNC NUM id ( NUM ...           | rel_expr' -> eps
+  ... declarator_list' expr' and_expr' eq_expr'   | ; FUNC NUM id ( NUM ...           | eq_expr' -> eps
+  ...l_list' ; declarator_list' expr' and_expr'   | ; FUNC NUM id ( NUM ...           | and_expr' -> eps
+  ...lock global_list' ; declarator_list' expr'   | ; FUNC NUM id ( NUM ...           | expr' -> eps
+  ...main_block global_list' ; declarator_list'   | ; FUNC NUM id ( NUM ...           | declarator_list' -> eps
+  $ } main_block global_list' ;                   | ; FUNC NUM id ( NUM ...           | match ;
+  $ } main_block global_list'                     | FUNC NUM id ( NUM id ...          | global_list' -> global_item global_list'
+  $ } main_block global_list' global_item         | FUNC NUM id ( NUM id ...          | global_item -> func_decl
+  $ } main_block global_list' func_decl           | FUNC NUM id ( NUM id ...          | func_decl -> FUNC ret_type id ( param_opt ) block
+  ...list' block ) param_opt ( id ret_type FUNC   | FUNC NUM id ( NUM id ...          | match FUNC
+  ...obal_list' block ) param_opt ( id ret_type   | NUM id ( NUM id , ...             | ret_type -> type
+  ...k global_list' block ) param_opt ( id type   | NUM id ( NUM id , ...             | type -> NUM
+  ...ck global_list' block ) param_opt ( id NUM   | NUM id ( NUM id , ...             | match NUM
+  ..._block global_list' block ) param_opt ( id   | id ( NUM id , NUM ...             | match id
+  ...ain_block global_list' block ) param_opt (   | ( NUM id , NUM id ...             | match (
+  $ } main_block global_list' block ) param_opt   | NUM id , NUM id ) ...             | param_opt -> param_list
+  ...main_block global_list' block ) param_list   | NUM id , NUM id ) ...             | param_list -> param param_list'
+  ...ock global_list' block ) param_list' param   | NUM id , NUM id ) ...             | param -> type id param'
+  ...l_list' block ) param_list' param' id type   | NUM id , NUM id ) ...             | type -> NUM
+  ...al_list' block ) param_list' param' id NUM   | NUM id , NUM id ) ...             | match NUM
+  ...global_list' block ) param_list' param' id   | id , NUM id ) { ...               | match id
+  ...ck global_list' block ) param_list' param'   | , NUM id ) { GIVE ...             | param' -> eps
+  ...ain_block global_list' block ) param_list'   | , NUM id ) { GIVE ...             | param_list' -> , param param_list'
+  ...k global_list' block ) param_list' param ,   | , NUM id ) { GIVE ...             | match ,
+  ...ock global_list' block ) param_list' param   | NUM id ) { GIVE id ...            | param -> type id param'
+  ...l_list' block ) param_list' param' id type   | NUM id ) { GIVE id ...            | type -> NUM
+  ...al_list' block ) param_list' param' id NUM   | NUM id ) { GIVE id ...            | match NUM
+  ...global_list' block ) param_list' param' id   | id ) { GIVE id + ...              | match id
+  ...ck global_list' block ) param_list' param'   | ) { GIVE id + id ...              | param' -> eps
+  ...ain_block global_list' block ) param_list'   | ) { GIVE id + id ...              | param_list' -> eps
+  $ } main_block global_list' block )             | ) { GIVE id + id ...              | match )
+  $ } main_block global_list' block               | { GIVE id + id ; ...              | block -> { stmt_list }
+  $ } main_block global_list' } stmt_list {       | { GIVE id + id ; ...              | match {
+  ... (full trace in 3_ll1_trace.txt)
+
+--- 3.7 Dangling-else resolution in the recursive-descent parser ------------
+  input: OBLION D { MAIN { IF (x > 0) IF (y > 0) SHOW(1); ELSE SHOW(2); } }
+  AST (ELSE attached to the inner IF):
+    `-- If
+        |-- cond: BinOp '>'
+        |   |-- Var x
+        |   `-- NumLit 0
+        `-- then: If
+            |-- cond: BinOp '>'
+            |   |-- Var y
+            |   `-- NumLit 0
+            |-- then: Show
+            |   `-- NumLit 1
+            `-- else: Show
+                `-- NumLit 2

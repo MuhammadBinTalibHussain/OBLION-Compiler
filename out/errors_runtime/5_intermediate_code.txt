@@ -1,0 +1,89 @@
+==============================================================================
+  PHASE 5 : INTERMEDIATE CODE GENERATION  (three-address code)
+==============================================================================
+  Instruction forms:  x = y op z | x = op y | x = y | x = a[i] | a[i] = y | goto L | if x relop y goto L |
+  if x goto L | ifFalse x goto L | param x | param &a | x = call f, n | return [x] | read x | print x | println
+  Arrays: element offset = index * width  (NUM 4, REAL 8, LETTER 1, FLAG 1, TEXT 8 bytes).
+  Booleans in conditions use jumping (short-circuit) code; CHOOSE becomes a sequence of tests.
+
+--- 5.1 Three-address code --------------------------------------------------
+FUNCTION get(v, i)   returns NUM
+     1:   t1 = i * 4
+     2:   t2 = v[t1]
+     3:   return t2
+END get
+
+FUNCTION main()   returns VOID
+     1:   data[0] = 10
+     2:   data[4] = 20
+     3:   data[8] = 30
+     4:   data[12] = 40
+     5:   i = 0
+  L1:
+     6:   if i > 4 goto L2
+     7:   print "data["
+     8:   print i
+     9:   print "] = "
+    10:   param &data
+    11:   param i
+    12:   t1 = call get, 2
+    13:   print t1
+    14:   println
+    15:   i = i + 1
+    16:   goto L1
+  L2:
+    17:   return
+END main
+
+  Total: 20 instructions, 2 labels.
+
+--- 5.2 Quadruples  (op, arg1, arg2, result) --------------------------------
+Function get
++---+--------+------+------+--------+------+
+| # | op     | arg1 | arg2 | result | type |
++---+--------+------+------+--------+------+
+| 0 | *      | i    | 4    | t1     | NUM  |
+| 1 | =[]    | v    | t1   | t2     | NUM  |
+| 2 | return | t2   |      |        | NUM  |
++---+--------+------+------+--------+------+
+
+Function main
++----+---------+---------+------+--------+------+
+| #  | op      | arg1    | arg2 | result | type |
++----+---------+---------+------+--------+------+
+| 0  | []=     | 0       | 10   | data   | NUM  |
+| 1  | []=     | 4       | 20   | data   | NUM  |
+| 2  | []=     | 8       | 30   | data   | NUM  |
+| 3  | []=     | 12      | 40   | data   | NUM  |
+| 4  | =       | 0       |      | i      | NUM  |
+| 5  | label   |         |      | L1     |      |
+| 6  | if>     | i       | 4    | L2     | NUM  |
+| 7  | print   | "data[" |      |        | TEXT |
+| 8  | print   | i       |      |        | NUM  |
+| 9  | print   | "] = "  |      |        | TEXT |
+| 10 | param&  | data    |      |        | NUM  |
+| 11 | param   | i       |      |        | NUM  |
+| 12 | call    | get     | 2    | t1     | NUM  |
+| 13 | print   | t1      |      |        | NUM  |
+| 14 | println |         |      |        |      |
+| 15 | +       | i       | 1    | i      | NUM  |
+| 16 | goto    |         |      | L1     |      |
+| 17 | label   |         |      | L2     |      |
+| 18 | return  |         |      |        |      |
++----+---------+---------+------+--------+------+
+
+
+--- 5.3 Triples for function get  (results referenced by position) ----------
++-----+--------+------+------+
+| #   | op     | arg1 | arg2 |
++-----+--------+------+------+
+| (0) | *      | i    | 4    |
+| (1) | =[]    | v    | (0)  |
+| (2) | return | (1)  |      |
++-----+--------+------+------+
+
+--- 5.4 Translation-scheme actions applied (labels chosen for each construct) --
+  line 6: array data[4] width 4 -> 4 element store(s)  a[i*w] = e
+  line 8: S -> WHILE (B) S1   begin = L1, B.false = S.next = L2, S1.next = begin
+
+  Instruction mix:  *=1  +=1  ==1  =[]=1  []==4  call=1  goto=1  if relop goto=1  label=2  param=1  param&=1  print=4  println=1  return=2

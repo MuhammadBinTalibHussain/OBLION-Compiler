@@ -1,0 +1,145 @@
+==============================================================================
+  PHASE 7 : TARGET CODE GENERATION  (ORVM)
+==============================================================================
+
+--- 7.1 Target machine and instruction set ----------------------------------
+  ORVM is a load/store register machine: 8 general registers R0..R7 (R0 also carries return values),
+  a global data area, a run-time stack of activation records (one per call), and an argument stack.
+  Memory operands name a variable; the simulator resolves them to (global | frame) + offset from the
+  symbol table.  Cost model: cost = cycles of the operation (1; MUL 3; DIV/MOD 5; CALL/CAT 3)
+  + 1 for every memory, immediate or label operand (an extra instruction word).
+
++--------------------------------------+-----------------------------------------+------------+
+| instruction                          | meaning                                 | cost       |
++--------------------------------------+-----------------------------------------+------------+
+| LD   Rd, x                           | Rd = memory[x]                          | 2          |
+| LDI  Rd, #c                          | Rd = constant c                         | 2          |
+| LDX  Rd, a(Ri)                       | Rd = memory[a + Ri]   (array element)   | 2          |
+| ST   x, Rs                           | memory[x] = Rs                          | 2          |
+| STX  a(Ri), Rs                       | memory[a + Ri] = Rs                     | 2          |
+| MOV  Rd, Rs                          | Rd = Rs                                 | 1          |
+| ADD/SUB  Rd, Rs, Rt|#c               | integer + / -                           | 1 (+1 imm) |
+| MUL  Rd, Rs, Rt|#c                   | integer *                               | 3 (+1 imm) |
+| DIV/MOD  Rd, Rs, Rt|#c               | integer / and %                         | 5 (+1 imm) |
+| FADD/FSUB/FMUL/FDIV                  | REAL arithmetic                         | 1/1/3/5    |
+| NEG/FNEG Rd, Rs                      | negation                                | 1          |
+| CAT  Rd, Rs, Rt|#s                   | TEXT concatenation                      | 3          |
+| NOT  Rd, Rs                          | logical NOT                             | 1          |
+| SLT/SLE/SGT/SGE/SEQ/SNE Rd,Rs,Rt     | Rd = (Rs rel Rt) as FLAG                | 1          |
+| CVT  Rd, Rs, T                       | type conversion to T                    | 1          |
+| SHL  Rd, Rs, #k                      | Rd = Rs << k  (peephole)                | 2          |
+| INC/DEC Rd                           | Rd = Rd +/- 1  (peephole)               | 1          |
+| JMP  L                               | unconditional jump                      | 2          |
+| BLT/BLE/BGT/BGE/BEQ/BNE Rs, Rt|#c, L | compare and branch                      | 2 (+1 imm) |
+| BZ/BNZ Rs, L                         | branch if FALSE / TRUE                  | 2          |
+| PUSH Rs|#c                           | push argument                           | 1 (+1 imm) |
+| PUSHA a                              | push address of array a (by reference)  | 2          |
+| CALL f                               | call function f (new activation record) | 4          |
+| RET  [Rs]                            | return (value copied to R0)             | 1          |
+| IN   Rd, T                           | read a value of type T                  | 1          |
+| OUT  Rs|#c                           | print value                             | 1 (+1 imm) |
+| OUTLN                                | print newline                           | 1          |
+| HALT                                 | stop the machine                        | 1          |
++--------------------------------------+-----------------------------------------+------------+
+
+--- 7.2 Instruction selection (TAC pattern -> ORVM instructions) ------------
+  x = y * c  (NUM)               ->  MUL Rx, Ry, #c
+  x = a[i]                       ->  LDX Rx, a(Ri)
+  return x                       ->  RET Rx
+  a[c] = y                       ->  ST a+c, Ry
+  x = c                          ->  LDI Rx, #c
+  if x > y goto L                ->  BGT Rx, Ry|#c, L  (fused compare+branch)
+  print c                        ->  OUT #c
+  print x                        ->  OUT Rx
+  param &a                       ->  PUSHA a
+  param x                        ->  PUSH Rx
+  x = call f, n                  ->  CALL f   (result in R0)
+  x = y + c  (NUM)               ->  ADD Rx, Ry, #c
+  goto L                         ->  JMP L
+  Choices made by the selector: immediate operands instead of loading constants, fused compare-and-
+  branch instead of compare + jump, typed opcodes (ADD vs FADD vs CAT) chosen from the TAC type,
+  direct addressing a+c for constant indices, indexed addressing a(Ri) otherwise.
+
+--- 7.3 Register allocation and assignment ----------------------------------
+  Algorithm (per basic block): register descriptors (what each register holds) and address
+  descriptors (where each name's current value is).  getReg(y) reuses a register already holding y,
+  else takes an empty register, else evicts the register whose values need the fewest stores
+  (values that are dead or already in memory need none).  The result of x = y op z goes into y's
+  register when y dies there.  At block ends and before calls, live values that exist only in a
+  register are stored (spilled); calls use a caller-saved convention.
+
+  Temporaries assigned to registers:
++-----------+-----------+
+| temporary | registers |
++-----------+-----------+
+| get: t1   | R0        |
+| get: t2   | R0        |
+| main: t1  | R0        |
++-----------+-----------+
+  Spills because registers ran out: 0
+
+--- 7.4 Machine-dependent (peephole) optimisation ---------------------------
+  [get] strength reduction: MUL   R0, R0, #4  ->  SHL by 2
+  [main] machine idiom: ADD   R1, R1, #1  ->  INC R1
+  Rules: redundant load/store elimination, jump-to-next removal, jump chaining, unreachable code,
+  algebraic identities (ADD #0, MUL #1), strength reduction (MUL #2^k -> SHL), machine idioms
+  (ADD R,R,#1 -> INC R), useless moves.
+
+--- 7.5 Generated target code (also written to program.asm) -----------------
+; ORVM assembly   registers: R0..R7   (R0 = return value)
+; global data area: 0 bytes
+
+; ---- function get   frame 20 bytes, 4 instructions, cost 7
+get:
+        LD    R0, i                     ; t1 = i * 4
+        SHL   R0, R0, #2
+        LDX   R0, v(R0)                 ; t2 = v[t1]
+        RET   R0                        ; return t2
+
+; ---- function main   frame 24 bytes, 26 instructions, cost 49
+main:
+        LDI   R0, #10                   ; data[0] = 10
+        ST    data, R0
+        LDI   R0, #20                   ; data[4] = 20
+        ST    data+4, R0
+        LDI   R0, #30                   ; data[8] = 30
+        ST    data+8, R0
+        LDI   R0, #40                   ; data[12] = 40
+        ST    data+12, R0
+        LDI   R0, #0                    ; i = 0
+        ST    i, R0
+L1:
+        LD    R0, i                     ; if i > 4 goto L2
+        BGT   R0, #4, L2
+        OUT   #"data["                  ; print "data["
+        LD    R0, i                     ; print i
+        OUT   R0
+        OUT   #"] = "                   ; print "] = "
+        PUSHA data                      ; param &data
+        PUSH  R0                        ; param i
+        CALL  get                       ; t1 = call get, 2
+        OUT   R0                        ; print t1
+        OUTLN                           ; println
+        LD    R1, i                     ; i = i + 1
+        INC   R1
+        ST    i, R1                     ; goto L1
+        JMP   L1
+L2:
+        HALT                            ; return
+
+--- 7.6 Cost comparison -----------------------------------------------------
++----------------------+--------------+-------------+-----------------+----------------+
+| version              | instructions | static cost | executed instr. | dynamic cycles |
++----------------------+--------------+-------------+-----------------+----------------+
+| from unoptimized TAC | 30           | 59          | -               | -              |
+| from optimized TAC   | 30           | 59          |                 |                |
+| + peephole (final)   | 30           | 56          | see run         | see run        |
++----------------------+--------------+-------------+-----------------+----------------+
+
+--- 7.7 DAG-based code generation -------------------------------------------
+  For a basic block the DAG is built, interior nodes are ordered with the node-listing heuristic
+  (a node is listed only after all its parents, then its leftmost child is followed), and code is
+  emitted in the reverse order.  Each shared node is evaluated once; Ershov numbers give the minimum
+  number of registers needed for each sub-tree.
+
+  (function get has no block with enough arithmetic)

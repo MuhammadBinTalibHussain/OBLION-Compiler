@@ -1,0 +1,9 @@
+  [syntax error] line 5, col 5: expected ';' after GIVE, but found '}'
+  [syntax error] line 9, col 23: expected ')' to close the parenthesised expression, but found ';'
+  [syntax error] line 10, col 12: expected '(' after IF, but found 'a'
+  [syntax error] line 12, col 9: expected ';' after the assignment, but found 'FOR'
+  [syntax error] line 12, col 30: expected ';' after the FOR condition, but found ')'
+  [syntax error] line 13, col 11: found '==' where an assignment was expected (did you mean '='?)
+  [syntax error] line 14, col 23: relational operators are non-associative: 'a < b < c' is not allowed, use AND
+  [syntax error] line 16, col 20: OPTION label must be a NUM or LETTER constant, found 'x'
+  [syntax error] line 18, col 9: ELSE without a matching IF

@@ -1,0 +1,7 @@
+OBLION testHai{
+	MAIN{
+		NUM x;
+		x=5+9*2+9*2;
+        	SHOW(x * x);
+	}
+}

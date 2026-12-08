@@ -1,10 +1,7 @@
 # OBLION Compiler
 
-**A complete seven-phase compiler for OBLION, a programming language designed from scratch. Written in C++17, with no Lex, Flex, Yacc or Bison.**
-
-OBLION source files (`.on`) are compiled through every classic compiler phase down to assembly for **ORVM**, a custom register machine. A built-in simulator then runs the result. Each phase writes a detailed report, so the compiler also works as a teaching tool.
-
-> Course project by **Muhammad Bin Talib Hussain** and **Muhammad Mursaleen Mustafvi**.
+A complete compiler, written in C++17, for **OBLION**, a programming language designed for this project.
+It implements all seven phases of compiler construction and runs the generated target code on a built-in simulator of the ORVM register machine.
 
 ```
 OBLION Showcase {
@@ -18,139 +15,69 @@ OBLION Showcase {
 }
 ```
 
-## Features
-
-- **Hand-written lexer:** two-buffer input with sentinels, table-driven DFA, panic-mode error recovery.
-- **Three parsers:** recursive descent (builds the AST), plus LL(1) and LALR(1) table-driven parsers. SLR(1), CLR(1), LR(0) and operator-precedence tables are generated for the reports.
-- **Semantic analysis:** scoped symbol table, type checking, implicit type conversion, function overloading, SDD / S-attributed / L-attributed evaluation.
-- **Intermediate code:** three-address code as quadruples and triples, generated with a syntax-directed translation scheme (SDT).
-- **Optimizer:** constant folding, constant and copy propagation, local (DAG) and global common-subexpression elimination, dead-code elimination, unreachable-code removal, loop-invariant code motion, strength reduction. Uses basic blocks, a control-flow graph and block DAGs.
-- **Code generator:** instruction selection, register allocation with spilling, peephole optimization, and a cost model.
-- **ORVM virtual machine:** runs the generated code and reports executed instructions and cycles.
-- **Reports and diagrams:** a text report for every phase, plus Graphviz `.dot` files for the AST and CFG.
-
-## The OBLION language
-
-| Concept | OBLION |
-|---|---|
-| Program | `OBLION name { ... MAIN { ... } }` |
-| Types | `NUM`, `REAL`, `LETTER`, `TEXT`, `FLAG`, `VOID` |
-| Function / return | `FUNC`, `GIVE` |
-| Output / input | `SHOW(...)`, `ASK(...)` |
-| Conditions | `IF` / `ELSE` |
-| Switch | `CHOOSE` / `OPTION` / `OTHERWISE` |
-| Loops | `FOR`, `WHILE`, `DO ... WHILE` |
-| Break / continue | `STOP` / `SKIP` |
-| Logic | `AND`, `OR`, `NOT`, `TRUE`, `FALSE` |
-
-Keywords are reserved, so a variable cannot be named `TEXT` or `NUM`. Declare variables as `TYPE name = value;`:
-
-```
-OBLION Hello {
-    MAIN {
-        TEXT name = "AIZAZ";
-        SHOW(name);
-    }
-}
-```
-
-The full grammar is in [`grammar/oblion.bnf`](grammar/oblion.bnf).
-
-## Compiler phases and source files
-
-| Phase | What it does | Files in `src/` |
-|---|---|---|
-| 1. Language and grammar | BNF, FIRST/FOLLOW, LL(1) check | `grammar.cpp/.h`, `report1.cpp` |
-| 2. Lexical analysis | tokens, DFA, input buffering | `token.h`, `lexer.cpp/.h` |
-| 3. Syntax analysis | parsing, AST | `parser.cpp/.h`, `ast.h`, `lr.cpp` |
-| 4. Semantic analysis | symbol table, types, SDD | `semantic.cpp/.h`, `symtab.h`, `sdd.cpp/.h` |
-| 5. Intermediate code | three-address code | `tac.cpp/.h` |
-| 6. Optimization | CFG, DAG, loop optimizations | `optimizer.cpp/.h`, `loopopt.cpp`, `eval.h` |
-| 7. Target code | ORVM assembly, VM | `codegen.cpp/.h`, `vm.cpp/.h` |
-
-The driver is `main.cpp`. `common.h`, `report.h` and `report2.cpp` are shared by all phases.
-
 ## Build
 
-You need a C++17 compiler (g++ or clang++).
+You need a C++17 compiler. On Windows with MinGW-w64 / WinLibs g++:
 
-**Windows (MinGW-w64 / WinLibs)**
 ```
 build.bat
 ```
 
-**Any platform**
+Alternatively, with CMake:
+
+```
+cmake -S . -B build -G "MinGW Makefiles"
+cmake --build build
+```
+
+Or with any g++ / clang++:
+
 ```
 g++ -std=c++17 -O2 -o oblionc src/*.cpp
 ```
 
-**CMake**
-```
-cmake -S . -B build
-cmake --build build
-```
-
-## Usage
-
-Run these from the project root folder (the one that contains `oblionc.exe`):
+## Run
 
 ```
-oblionc examples\demo.on                         compile, write phase reports, run the program
+oblionc examples\demo.on                      compile, write all phase reports, run the program
 oblionc examples\calculator.on --input examples\calculator_input.txt
-oblionc examples\demo.on --show 6                also print the optimization report on screen
-oblionc examples\demo.on -O0                     turn off optimization
-oblionc examples\demo.on --regs 3                use only 3 registers (forces spilling)
-oblionc examples\demo.on --no-run                compile only
+oblionc examples\demo.on --show 6             also print the optimisation report on the console
+oblionc examples\demo.on -O0                  without machine-independent optimisation
+oblionc examples\demo.on --regs 3             only 3 machine registers (forces spilling)
+oblionc examples\demo.on --no-run             compile only
 oblionc --help
 ```
 
-On Linux or macOS use `./oblionc examples/demo.on`.
-
-| Option | Meaning |
-|---|---|
-| `-o <dir>` | folder for the reports (default `out/<name>`) |
-| `-O0` | disable machine-independent optimization |
-| `--regs <n>` | number of ORVM registers, 3 to 16 (default 8) |
-| `--input <file>` | read `ASK` input from a file |
-| `--no-run` | compile only |
-| `--show <phase>` | print a phase report: `1 2 3 3b 4 5 6 7 asm` |
-| `--grammar <file>` | grammar file to analyze |
-| `--quiet` | print only the program output |
-
-## Output reports
-
-Each run writes to `out/<program name>/`:
+The console shows a one-line summary per phase, then the program output and execution statistics.
+Each phase writes a report to `out/<program>/`:
 
 | File | Contents |
 |---|---|
-| `1_language_and_grammar.txt` | language specification, BNF, ambiguity, Chomsky class |
-| `2_lexical.txt` | DFA tables, token table, identifier table, lexical errors |
-| `3_syntax.txt`, `3b_lr_parsing.txt` | FIRST/FOLLOW, LL(1) and LR tables, parse traces |
-| `3_rd_trace.txt`, `3_ll1_trace.txt` | full parser traces |
-| `4_semantic.txt` | symbol table, type checking, overloading, SDD/SDT |
+| `1_language_and_grammar.txt` | language specification, BNF, precedence/associativity, ambiguities, Chomsky class, architecture |
+| `2_lexical.txt` | regular definitions, DFA transition tables, input buffering, token table, identifier table, lexical errors |
+| `3_syntax.txt` | recursive descent, left-recursion elimination, left factoring, FIRST/FOLLOW, LL(1) table and parse, dangling else |
+| `3b_lr_parsing.txt` | operator-precedence parsing, LR(0) items, SLR(1)/CLR(1)/LALR(1) tables, shift-reduce traces, ambiguous grammars |
+| `3_rd_trace.txt`, `3_ll1_trace.txt` | complete recursive-descent and LL(1) parse traces |
+| `4_semantic.txt` | decorated AST, symbol table and scopes, type checking/conversion, overloading, SDD/SDT, S-/L-attributed evaluation, DAGs |
 | `5_intermediate_code.txt` | three-address code, quadruples, triples |
-| `6_optimization.txt` | CFG, DAGs, loops, every optimization before and after |
-| `7_target_code.txt` | ORVM instruction set, register allocation, cost comparison |
+| `6_optimization.txt` | basic blocks, CFG, block DAGs, loops, every optimisation (before ⇒ after), side-by-side comparison, statistics |
+| `7_target_code.txt` | instruction set, instruction selection, register allocation, peephole, assembly, cost comparison, DAG-based code generation |
 | `program.asm` | final ORVM assembly |
-| `ast.dot`, `cfg.dot` | Graphviz drawings (`dot -Tpng ast.dot -o ast.png`) |
-
-## ORVM target machine
-
-ORVM is a load/store register machine with 8 general registers (`R0` to `R7`), a global data area, a stack of activation records and an argument stack. Each instruction has a cost: 1 cycle for most operations, 3 for `MUL`, `CAT` and `CALL`-related work, and 5 for `DIV`/`MOD`, plus 1 for each memory, immediate or label operand. See section 7.1 and the cost comparison in 7.6 of `7_target_code.txt`.
+| `ast.dot`, `cfg.dot` | Graphviz drawings (render with `dot -Tpng ast.dot -o ast.png`) |
 
 ## Examples
 
 | Program | Shows |
 |---|---|
-| `examples/demo.on` | every language feature and every optimization |
-| `examples/algorithms.on` | sorting, binary search, recursion, primes, scopes |
-| `examples/matrix.on` | matrix multiplication, register pressure |
-| `examples/calculator.on` | interactive input with `ASK` |
-| `examples/grades.on` | small example from the language specification |
+| `examples/demo.on` | every language feature, plus functions written to exercise every optimisation |
+| `examples/algorithms.on` | sorting (array by reference), binary search, recursion, primes, nested loops, CHOOSE fall-through, scopes |
+| `examples/matrix.on` | matrix multiplication with 1-D arrays, many live values (register pressure) |
+| `examples/calculator.on` | interactive input with `ASK` (use `calculator_input.txt` for unattended runs) |
+| `examples/grades.on` | the small example from the language specification |
 | `examples/errors_lexical.on` | lexical errors |
 | `examples/errors_syntax.on` | syntax errors with panic-mode recovery |
-| `examples/errors_semantic.on` | type, scope and function errors |
-| `examples/errors_runtime.on` | runtime error (array index out of bounds) |
+| `examples/errors_semantic.on` | semantic errors (types, scopes, functions, overloading, ...) |
+| `examples/errors_runtime.on` | runtime error detected by ORVM (array index out of bounds) |
 
 ## Tests
 
@@ -158,25 +85,19 @@ ORVM is a load/store register machine with 8 general registers (`R0` to `R7`), a
 powershell -ExecutionPolicy Bypass -File tests\run_tests.ps1
 ```
 
-Runs each example with the default settings, `-O0`, and several register counts, and compares the output with `tests/expected/`.
+The script runs each example with `default`, `-O0`, `--regs 3`, `-O0 --regs 3` and `--regs 4`, and compares every run with `tests/expected/`. It also checks that the error programs are rejected.
 
 ## Project layout
 
 ```
-src/        compiler source, one module per phase
-grammar/    oblion.bnf, the language grammar
-examples/   sample OBLION programs
-docs/       language specification and compiler design notes
-tests/      test script and expected outputs
-out/        generated phase reports (created when you compile)
+src/            compiler sources (one module per phase, see docs/Compiler_Design.md)
+grammar/        oblion.bnf - the language grammar in BNF (read by the compiler)
+examples/       OBLION programs
+docs/           OBLION_Language_Specification.md, Compiler_Design.md
+tests/          regression test script and expected outputs
 ```
 
 ## Documentation
 
-- [Compiler Design](docs/Compiler_Design.md): architecture and the algorithm of each phase
-- [Language Specification](docs/ORION_Language_Specification.md): syntax, types, operators, statements
-
-## Authors
-
-- Muhammad Bin Talib Hussain
-- Muhammad Mursaleen Mustafvi
+* [OBLION Language Specification](docs/OBLION_Language_Specification.md): syntax, types, operators, statements, BNF, Chomsky classification, ambiguity resolution.
+* [Compiler Design](docs/Compiler_Design.md): architecture, algorithms of each phase, and a table that maps each project requirement to the code and report that cover it.

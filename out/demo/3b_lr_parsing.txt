@@ -1,0 +1,524 @@
+==============================================================================
+  PHASE 3 : SYNTAX ANALYSIS  (part 2: bottom-up / shift-reduce parsing)
+==============================================================================
+  Expression taken from the program for the demonstrations:  ( a + b ) * ( a + b ) 
+  as terminals:  ( id + id ) * ( id + id ) 
+  Expression grammar (OBLION's additive/multiplicative levels):
+  E -> E + T | E - T | T
+  T -> T * F | T / F | F
+  F -> ( E ) | id
+
+--- 3.8 Operator-precedence parsing -----------------------------------------
++--------------+------------------+------------------+
+| non-terminal | LEADING          | TRAILING         |
++--------------+------------------+------------------+
+| E            | { ( * + - / id } | { ) * + - / id } |
+| T            | { ( * / id }     | { ) * / id }     |
+| F            | { ( id }         | { ) id }         |
++--------------+------------------+------------------+
+
+  Operator-precedence relations  ( <  yields precedence,  =  equal,  >  takes precedence )
++----+----+----+----+----+----+----+----+----+
+|    | (  | )  | *  | +  | -  | /  | id | $  |
++----+----+----+----+----+----+----+----+----+
+| (  | <. | =  | <. | <. | <. | <. | <. |    |
+| )  |    | .> | .> | .> | .> | .> |    | .> |
+| *  | <. | .> | .> | .> | .> | .> | <. | .> |
+| +  | <. | .> | <. | .> | .> | <. | <. | .> |
+| -  | <. | .> | <. | .> | .> | <. | <. | .> |
+| /  | <. | .> | .> | .> | .> | .> | <. | .> |
+| id |    | .> | .> | .> | .> | .> |    | .> |
+| $  | <. |    | <. | <. | <. | <. | <. |    |
++----+----+----+----+----+----+----+----+----+
+
+  Parse of '( a + b ) * ( a + b ) ':  ACCEPTED
+  stack                         | input                             | action
+  $                             | ( id + id ) * ( id + id ) $       | shift  ($ <. ()
+  $ (                           | id + id ) * ( id + id ) $         | shift  (( <. id)
+  $ ( id                        | + id ) * ( id + id ) $            | reduce (id .> +)  handle: id 
+  $ ( N                         | + id ) * ( id + id ) $            | shift  (( <. +)
+  $ ( N +                       | id ) * ( id + id ) $              | shift  (+ <. id)
+  $ ( N + id                    | ) * ( id + id ) $                 | reduce (id .> ))  handle: id 
+  $ ( N + N                     | ) * ( id + id ) $                 | reduce (+ .> ))  handle: N + N 
+  $ ( N                         | ) * ( id + id ) $                 | shift  (( = ))
+  $ ( N )                       | * ( id + id ) $                   | reduce () .> *)  handle: ( N ) 
+  $ N                           | * ( id + id ) $                   | shift  ($ <. *)
+  $ N *                         | ( id + id ) $                     | shift  (* <. ()
+  $ N * (                       | id + id ) $                       | shift  (( <. id)
+  $ N * ( id                    | + id ) $                          | reduce (id .> +)  handle: id 
+  $ N * ( N                     | + id ) $                          | shift  (( <. +)
+  $ N * ( N +                   | id ) $                            | shift  (+ <. id)
+  $ N * ( N + id                | ) $                               | reduce (id .> ))  handle: id 
+  $ N * ( N + N                 | ) $                               | reduce (+ .> ))  handle: N + N 
+  $ N * ( N                     | ) $                               | shift  (( = ))
+  $ N * ( N )                   | $                                 | reduce () .> $)  handle: ( N ) 
+  $ N * N                       | $                                 | reduce (* .> $)  handle: N * N 
+  $ N                           | $                                 | ACCEPT
+
+--- 3.9 LR(0) items and the canonical collection ----------------------------
+  I0:
+      E' -> . E
+      E -> . E + T
+      E -> . E - T
+      E -> . T
+      T -> . T * F
+      T -> . T / F
+      T -> . F
+      F -> . ( E )
+      F -> . id
+  I1:
+      F -> ( . E )
+      E -> . E + T
+      E -> . E - T
+      E -> . T
+      T -> . T * F
+      T -> . T / F
+      T -> . F
+      F -> . ( E )
+      F -> . id
+  I2:
+      E' -> E .
+      E -> E . + T
+      E -> E . - T
+  I3:
+      T -> F .
+  I4:
+      E -> T .
+      T -> T . * F
+      T -> T . / F
+  I5:
+      F -> id .
+  I6:
+      E -> E . + T
+      E -> E . - T
+      F -> ( E . )
+  I7:
+      E -> E + . T
+      T -> . T * F
+      T -> . T / F
+      T -> . F
+      F -> . ( E )
+      F -> . id
+  I8:
+      E -> E - . T
+      T -> . T * F
+      T -> . T / F
+      T -> . F
+      F -> . ( E )
+      F -> . id
+  I9:
+      T -> T * . F
+      F -> . ( E )
+      F -> . id
+  I10:
+      T -> T / . F
+      F -> . ( E )
+      F -> . id
+  I11:
+      F -> ( E ) .
+  I12:
+      E -> E + T .
+      T -> T . * F
+      T -> T . / F
+  I13:
+      E -> E - T .
+      T -> T . * F
+      T -> T . / F
+  I14:
+      T -> T * F .
+  I15:
+      T -> T / F .
+
+  LR(0) parsing table (reduce in every column):
++-------+----+-----+----+----+----+-----+----+-----+---+----+----+
+| state | (  | )   | *  | +  | -  | /   | id | $   | E | T  | F  |
++-------+----+-----+----+----+----+-----+----+-----+---+----+----+
+| 0     | s1 |     |    |    |    |     | s5 |     | 2 | 4  | 3  |
+| 1     | s1 |     |    |    |    |     | s5 |     | 6 | 4  | 3  |
+| 2     |    |     |    | s7 | s8 |     |    | acc |   |    |    |
+| 3     | r6 | r6  | r6 | r6 | r6 | r6  | r6 | r6  |   |    |    |
+| 4     | r3 | r3  | s9 | r3 | r3 | s10 | r3 | r3  |   |    |    |
+| 5     | r8 | r8  | r8 | r8 | r8 | r8  | r8 | r8  |   |    |    |
+| 6     |    | s11 |    | s7 | s8 |     |    |     |   |    |    |
+| 7     | s1 |     |    |    |    |     | s5 |     |   | 12 | 3  |
+| 8     | s1 |     |    |    |    |     | s5 |     |   | 13 | 3  |
+| 9     | s1 |     |    |    |    |     | s5 |     |   |    | 14 |
+| 10    | s1 |     |    |    |    |     | s5 |     |   |    | 15 |
+| 11    | r7 | r7  | r7 | r7 | r7 | r7  | r7 | r7  |   |    |    |
+| 12    | r1 | r1  | s9 | r1 | r1 | s10 | r1 | r1  |   |    |    |
+| 13    | r2 | r2  | s9 | r2 | r2 | s10 | r2 | r2  |   |    |    |
+| 14    | r4 | r4  | r4 | r4 | r4 | r4  | r4 | r4  |   |    |    |
+| 15    | r5 | r5  | r5 | r5 | r5 | r5  | r5 | r5  |   |    |    |
++-------+----+-----+----+----+----+-----+----+-----+---+----+----+
+  productions:  (1) E -> E + T   (2) E -> E - T   (3) E -> T   (4) T -> T * F   (5) T -> T / F   (6) T -> F   (7) F -> ( E )   (8) F -> id   
+  LR(0) conflicts: 6 shift/reduce, 0 reduce/reduce
+    state 4, on '*': shift 9  vs  reduce by (3) E -> T
+      shift/reduce -> resolved in favour of SHIFT (dangling-else: ELSE binds to the nearest IF)
+    state 4, on '/': shift 10  vs  reduce by (3) E -> T
+      shift/reduce -> resolved in favour of SHIFT (dangling-else: ELSE binds to the nearest IF)
+    state 12, on '*': shift 9  vs  reduce by (1) E -> E + T
+      shift/reduce -> resolved in favour of SHIFT (dangling-else: ELSE binds to the nearest IF)
+    state 12, on '/': shift 10  vs  reduce by (1) E -> E + T
+      shift/reduce -> resolved in favour of SHIFT (dangling-else: ELSE binds to the nearest IF)
+    state 13, on '*': shift 9  vs  reduce by (2) E -> E - T
+      shift/reduce -> resolved in favour of SHIFT (dangling-else: ELSE binds to the nearest IF)
+    state 13, on '/': shift 10  vs  reduce by (2) E -> E - T
+      shift/reduce -> resolved in favour of SHIFT (dangling-else: ELSE binds to the nearest IF)
+  => the expression grammar is NOT LR(0); one token of lookahead is needed.
+
+--- 3.10 SLR(1) table (reduce A -> alpha only on FOLLOW(A)) -----------------
++-------+----+-----+----+----+----+-----+----+-----+---+----+----+
+| state | (  | )   | *  | +  | -  | /   | id | $   | E | T  | F  |
++-------+----+-----+----+----+----+-----+----+-----+---+----+----+
+| 0     | s1 |     |    |    |    |     | s5 |     | 2 | 4  | 3  |
+| 1     | s1 |     |    |    |    |     | s5 |     | 6 | 4  | 3  |
+| 2     |    |     |    | s7 | s8 |     |    | acc |   |    |    |
+| 3     |    | r6  | r6 | r6 | r6 | r6  |    | r6  |   |    |    |
+| 4     |    | r3  | s9 | r3 | r3 | s10 |    | r3  |   |    |    |
+| 5     |    | r8  | r8 | r8 | r8 | r8  |    | r8  |   |    |    |
+| 6     |    | s11 |    | s7 | s8 |     |    |     |   |    |    |
+| 7     | s1 |     |    |    |    |     | s5 |     |   | 12 | 3  |
+| 8     | s1 |     |    |    |    |     | s5 |     |   | 13 | 3  |
+| 9     | s1 |     |    |    |    |     | s5 |     |   |    | 14 |
+| 10    | s1 |     |    |    |    |     | s5 |     |   |    | 15 |
+| 11    |    | r7  | r7 | r7 | r7 | r7  |    | r7  |   |    |    |
+| 12    |    | r1  | s9 | r1 | r1 | s10 |    | r1  |   |    |    |
+| 13    |    | r2  | s9 | r2 | r2 | s10 |    | r2  |   |    |    |
+| 14    |    | r4  | r4 | r4 | r4 | r4  |    | r4  |   |    |    |
+| 15    |    | r5  | r5 | r5 | r5 | r5  |    | r5  |   |    |    |
++-------+----+-----+----+----+----+-----+----+-----+---+----+----+
+  productions:  (1) E -> E + T   (2) E -> E - T   (3) E -> T   (4) T -> T * F   (5) T -> T / F   (6) T -> F   (7) F -> ( E )   (8) F -> id   
+  SLR(1) conflicts: 0  => the grammar is SLR(1).
+
+--- 3.11 Canonical LR(1) items and CLR(1) table -----------------------------
+  I0:
+      E' -> . E               lookahead { $ }
+      E -> . E + T            lookahead { + - $ }
+      E -> . E - T            lookahead { + - $ }
+      E -> . T                lookahead { + - $ }
+      T -> . T * F            lookahead { * + - / $ }
+      T -> . T / F            lookahead { * + - / $ }
+      T -> . F                lookahead { * + - / $ }
+      F -> . ( E )            lookahead { * + - / $ }
+      F -> . id               lookahead { * + - / $ }
+  I1:
+      F -> ( . E )            lookahead { * + - / $ }
+      E -> . E + T            lookahead { ) + - }
+      E -> . E - T            lookahead { ) + - }
+      E -> . T                lookahead { ) + - }
+      T -> . T * F            lookahead { ) * + - / }
+      T -> . T / F            lookahead { ) * + - / }
+      T -> . F                lookahead { ) * + - / }
+      F -> . ( E )            lookahead { ) * + - / }
+      F -> . id               lookahead { ) * + - / }
+  I2:
+      E' -> E .               lookahead { $ }
+      E -> E . + T            lookahead { + - $ }
+      E -> E . - T            lookahead { + - $ }
+  I3:
+      T -> F .                lookahead { * + - / $ }
+  I4:
+      E -> T .                lookahead { + - $ }
+      T -> T . * F            lookahead { * + - / $ }
+      T -> T . / F            lookahead { * + - / $ }
+  I5:
+      F -> id .               lookahead { * + - / $ }
+  I6:
+      F -> ( . E )            lookahead { ) * + - / }
+      E -> . E + T            lookahead { ) + - }
+      E -> . E - T            lookahead { ) + - }
+      E -> . T                lookahead { ) + - }
+      T -> . T * F            lookahead { ) * + - / }
+      T -> . T / F            lookahead { ) * + - / }
+      T -> . F                lookahead { ) * + - / }
+      F -> . ( E )            lookahead { ) * + - / }
+      F -> . id               lookahead { ) * + - / }
+  I7:
+      E -> E . + T            lookahead { ) + - }
+      E -> E . - T            lookahead { ) + - }
+      F -> ( E . )            lookahead { * + - / $ }
+  I8:
+      T -> F .                lookahead { ) * + - / }
+  I9:
+      E -> T .                lookahead { ) + - }
+      T -> T . * F            lookahead { ) * + - / }
+      T -> T . / F            lookahead { ) * + - / }
+  I10:
+      F -> id .               lookahead { ) * + - / }
+  I11:
+      E -> E + . T            lookahead { + - $ }
+      T -> . T * F            lookahead { * + - / $ }
+      T -> . T / F            lookahead { * + - / $ }
+      T -> . F                lookahead { * + - / $ }
+      F -> . ( E )            lookahead { * + - / $ }
+      F -> . id               lookahead { * + - / $ }
+  I12:
+      E -> E - . T            lookahead { + - $ }
+      T -> . T * F            lookahead { * + - / $ }
+      T -> . T / F            lookahead { * + - / $ }
+      T -> . F                lookahead { * + - / $ }
+      F -> . ( E )            lookahead { * + - / $ }
+      F -> . id               lookahead { * + - / $ }
+  I13:
+      T -> T * . F            lookahead { * + - / $ }
+      F -> . ( E )            lookahead { * + - / $ }
+      F -> . id               lookahead { * + - / $ }
+  I14:
+      T -> T / . F            lookahead { * + - / $ }
+      F -> . ( E )            lookahead { * + - / $ }
+      F -> . id               lookahead { * + - / $ }
+  I15:
+      E -> E . + T            lookahead { ) + - }
+      E -> E . - T            lookahead { ) + - }
+      F -> ( E . )            lookahead { ) * + - / }
+  I16:
+      F -> ( E ) .            lookahead { * + - / $ }
+  I17:
+      E -> E + . T            lookahead { ) + - }
+      T -> . T * F            lookahead { ) * + - / }
+      T -> . T / F            lookahead { ) * + - / }
+      T -> . F                lookahead { ) * + - / }
+      F -> . ( E )            lookahead { ) * + - / }
+      F -> . id               lookahead { ) * + - / }
+  I18:
+      E -> E - . T            lookahead { ) + - }
+      T -> . T * F            lookahead { ) * + - / }
+      T -> . T / F            lookahead { ) * + - / }
+      T -> . F                lookahead { ) * + - / }
+      F -> . ( E )            lookahead { ) * + - / }
+      F -> . id               lookahead { ) * + - / }
+  I19:
+      T -> T * . F            lookahead { ) * + - / }
+      F -> . ( E )            lookahead { ) * + - / }
+      F -> . id               lookahead { ) * + - / }
+  I20:
+      T -> T / . F            lookahead { ) * + - / }
+      F -> . ( E )            lookahead { ) * + - / }
+      F -> . id               lookahead { ) * + - / }
+  I21:
+      E -> E + T .            lookahead { + - $ }
+      T -> T . * F            lookahead { * + - / $ }
+      T -> T . / F            lookahead { * + - / $ }
+  I22:
+      E -> E - T .            lookahead { + - $ }
+      T -> T . * F            lookahead { * + - / $ }
+      T -> T . / F            lookahead { * + - / $ }
+  I23:
+      T -> T * F .            lookahead { * + - / $ }
+  I24:
+      T -> T / F .            lookahead { * + - / $ }
+  I25:
+      F -> ( E ) .            lookahead { ) * + - / }
+  I26:
+      E -> E + T .            lookahead { ) + - }
+      T -> T . * F            lookahead { ) * + - / }
+      T -> T . / F            lookahead { ) * + - / }
+  I27:
+      E -> E - T .            lookahead { ) + - }
+      T -> T . * F            lookahead { ) * + - / }
+      T -> T . / F            lookahead { ) * + - / }
+  I28:
+      T -> T * F .            lookahead { ) * + - / }
+  I29:
+      T -> T / F .            lookahead { ) * + - / }
++-------+----+-----+-----+-----+-----+-----+-----+-----+----+----+----+
+| state | (  | )   | *   | +   | -   | /   | id  | $   | E  | T  | F  |
++-------+----+-----+-----+-----+-----+-----+-----+-----+----+----+----+
+| 0     | s1 |     |     |     |     |     | s5  |     | 2  | 4  | 3  |
+| 1     | s6 |     |     |     |     |     | s10 |     | 7  | 9  | 8  |
+| 2     |    |     |     | s11 | s12 |     |     | acc |    |    |    |
+| 3     |    |     | r6  | r6  | r6  | r6  |     | r6  |    |    |    |
+| 4     |    |     | s13 | r3  | r3  | s14 |     | r3  |    |    |    |
+| 5     |    |     | r8  | r8  | r8  | r8  |     | r8  |    |    |    |
+| 6     | s6 |     |     |     |     |     | s10 |     | 15 | 9  | 8  |
+| 7     |    | s16 |     | s17 | s18 |     |     |     |    |    |    |
+| 8     |    | r6  | r6  | r6  | r6  | r6  |     |     |    |    |    |
+| 9     |    | r3  | s19 | r3  | r3  | s20 |     |     |    |    |    |
+| 10    |    | r8  | r8  | r8  | r8  | r8  |     |     |    |    |    |
+| 11    | s1 |     |     |     |     |     | s5  |     |    | 21 | 3  |
+| 12    | s1 |     |     |     |     |     | s5  |     |    | 22 | 3  |
+| 13    | s1 |     |     |     |     |     | s5  |     |    |    | 23 |
+| 14    | s1 |     |     |     |     |     | s5  |     |    |    | 24 |
+| 15    |    | s25 |     | s17 | s18 |     |     |     |    |    |    |
+| 16    |    |     | r7  | r7  | r7  | r7  |     | r7  |    |    |    |
+| 17    | s6 |     |     |     |     |     | s10 |     |    | 26 | 8  |
+| 18    | s6 |     |     |     |     |     | s10 |     |    | 27 | 8  |
+| 19    | s6 |     |     |     |     |     | s10 |     |    |    | 28 |
+| 20    | s6 |     |     |     |     |     | s10 |     |    |    | 29 |
+| 21    |    |     | s13 | r1  | r1  | s14 |     | r1  |    |    |    |
+| 22    |    |     | s13 | r2  | r2  | s14 |     | r2  |    |    |    |
+| 23    |    |     | r4  | r4  | r4  | r4  |     | r4  |    |    |    |
+| 24    |    |     | r5  | r5  | r5  | r5  |     | r5  |    |    |    |
+| 25    |    | r7  | r7  | r7  | r7  | r7  |     |     |    |    |    |
+| 26    |    | r1  | s19 | r1  | r1  | s20 |     |     |    |    |    |
+| 27    |    | r2  | s19 | r2  | r2  | s20 |     |     |    |    |    |
+| 28    |    | r4  | r4  | r4  | r4  | r4  |     |     |    |    |    |
+| 29    |    | r5  | r5  | r5  | r5  | r5  |     |     |    |    |    |
++-------+----+-----+-----+-----+-----+-----+-----+-----+----+----+----+
+  productions:  (1) E -> E + T   (2) E -> E - T   (3) E -> T   (4) T -> T * F   (5) T -> T / F   (6) T -> F   (7) F -> ( E )   (8) F -> id   
+  CLR(1): 30 states, conflicts: 0
+
+--- 3.12 LALR(1) table (LR(1) states with identical cores merged) -----------
++-------+----+-----+----+----+----+-----+----+-----+---+----+----+
+| state | (  | )   | *  | +  | -  | /   | id | $   | E | T  | F  |
++-------+----+-----+----+----+----+-----+----+-----+---+----+----+
+| 0     | s1 |     |    |    |    |     | s5 |     | 2 | 4  | 3  |
+| 1     | s1 |     |    |    |    |     | s5 |     | 6 | 4  | 3  |
+| 2     |    |     |    | s7 | s8 |     |    | acc |   |    |    |
+| 3     |    | r6  | r6 | r6 | r6 | r6  |    | r6  |   |    |    |
+| 4     |    | r3  | s9 | r3 | r3 | s10 |    | r3  |   |    |    |
+| 5     |    | r8  | r8 | r8 | r8 | r8  |    | r8  |   |    |    |
+| 6     |    | s11 |    | s7 | s8 |     |    |     |   |    |    |
+| 7     | s1 |     |    |    |    |     | s5 |     |   | 12 | 3  |
+| 8     | s1 |     |    |    |    |     | s5 |     |   | 13 | 3  |
+| 9     | s1 |     |    |    |    |     | s5 |     |   |    | 14 |
+| 10    | s1 |     |    |    |    |     | s5 |     |   |    | 15 |
+| 11    |    | r7  | r7 | r7 | r7 | r7  |    | r7  |   |    |    |
+| 12    |    | r1  | s9 | r1 | r1 | s10 |    | r1  |   |    |    |
+| 13    |    | r2  | s9 | r2 | r2 | s10 |    | r2  |   |    |    |
+| 14    |    | r4  | r4 | r4 | r4 | r4  |    | r4  |   |    |    |
+| 15    |    | r5  | r5 | r5 | r5 | r5  |    | r5  |   |    |    |
++-------+----+-----+----+----+----+-----+----+-----+---+----+----+
+  productions:  (1) E -> E + T   (2) E -> E - T   (3) E -> T   (4) T -> T * F   (5) T -> T / F   (6) T -> F   (7) F -> ( E )   (8) F -> id   
+  LALR(1): 16 states (CLR(1) had 30), conflicts: 0
+
+--- 3.13 Shift-reduce parse (LALR(1)) with S-attributed semantic actions building the AST --
+  stack (state symbol state ...)                | input                         | action  {E.node}
+  0                                             | ( id + id ) ...               | shift 1
+  0 ( 1                                         | id + id ) * ...               | shift 5
+  0 ( 1 id 5                                    | + id ) * ( ...                | reduce F -> id    {a}
+  0 ( 1 F 3                                     | + id ) * ( ...                | reduce T -> F    {a}
+  0 ( 1 T 4                                     | + id ) * ( ...                | reduce E -> T    {a}
+  0 ( 1 E 6                                     | + id ) * ( ...                | shift 7
+  0 ( 1 E 6 + 7                                 | id ) * ( id ...               | shift 5
+  0 ( 1 E 6 + 7 id 5                            | ) * ( id + ...                | reduce F -> id    {b}
+  0 ( 1 E 6 + 7 F 3                             | ) * ( id + ...                | reduce T -> F    {b}
+  0 ( 1 E 6 + 7 T 12                            | ) * ( id + ...                | reduce E -> E + T    {(+ a b)}
+  0 ( 1 E 6                                     | ) * ( id + ...                | shift 11
+  0 ( 1 E 6 ) 11                                | * ( id + id ...               | reduce F -> ( E )    {(+ a b)}
+  0 F 3                                         | * ( id + id ...               | reduce T -> F    {(+ a b)}
+  0 T 4                                         | * ( id + id ...               | shift 9
+  0 T 4 * 9                                     | ( id + id ) ...               | shift 1
+  0 T 4 * 9 ( 1                                 | id + id ) $                   | shift 5
+  0 T 4 * 9 ( 1 id 5                            | + id ) $                      | reduce F -> id    {a}
+  0 T 4 * 9 ( 1 F 3                             | + id ) $                      | reduce T -> F    {a}
+  0 T 4 * 9 ( 1 T 4                             | + id ) $                      | reduce E -> T    {a}
+  0 T 4 * 9 ( 1 E 6                             | + id ) $                      | shift 7
+  0 T 4 * 9 ( 1 E 6 + 7                         | id ) $                        | shift 5
+  0 T 4 * 9 ( 1 E 6 + 7 id 5                    | ) $                           | reduce F -> id    {b}
+  0 T 4 * 9 ( 1 E 6 + 7 F 3                     | ) $                           | reduce T -> F    {b}
+  0 T 4 * 9 ( 1 E 6 + 7 T 12                    | ) $                           | reduce E -> E + T    {(+ a b)}
+  0 T 4 * 9 ( 1 E 6                             | ) $                           | shift 11
+  0 T 4 * 9 ( 1 E 6 ) 11                        | $                             | reduce F -> ( E )    {(+ a b)}
+  0 T 4 * 9 F 14                                | $                             | reduce T -> T * F    {(* (+ a b) (+ a b))}
+  0 T 4                                         | $                             | reduce E -> T    {(* (+ a b) (+ a b))}
+  0 E 2                                         | $                             | ACCEPT
+  ACCEPTED in 29 steps;  synthesized E.node = (* (+ a b) (+ a b))
+
+--- 3.14 Where the LR methods differ ----------------------------------------
+  (a) S -> L = R | R ... : SLR(1) fails (FOLLOW(R) contains '='), LALR(1) succeeds
+  S -> L = R | R
+  L -> * R | id
+  R -> L
++--------------------------+--------+--------------+---------------+------------+
+| method                   | states | shift/reduce | reduce/reduce | verdict    |
++--------------------------+--------+--------------+---------------+------------+
+| LR(0)                    | 10     | 1            | 0             | NOT LR(0)  |
+| SLR(1)                   | 10     | 1            | 0             | NOT SLR(1) |
+| LALR(1)                  | 10     | 0            | 0             | ok         |
+| CLR(1) (canonical LR(1)) | 14     | 0            | 0             | ok         |
++--------------------------+--------+--------------+---------------+------------+
+
+  (b) merging LR(1) cores creates a reduce/reduce conflict: CLR(1) succeeds, LALR(1) fails
+  S -> a A d | b B d | a B e | b A e
+  A -> c
+  B -> c
++--------------------------+--------+--------------+---------------+-------------+
+| method                   | states | shift/reduce | reduce/reduce | verdict     |
++--------------------------+--------+--------------+---------------+-------------+
+| LR(0)                    | 13     | 0            | 6             | NOT LR(0)   |
+| SLR(1)                   | 13     | 0            | 2             | NOT SLR(1)  |
+| LALR(1)                  | 13     | 0            | 2             | NOT LALR(1) |
+| CLR(1) (canonical LR(1)) | 14     | 0            | 0             | ok          |
++--------------------------+--------+--------------+---------------+-------------+
+
+
+--- 3.15 Ambiguous grammars and their resolution ----------------------------
+  (a) Ambiguous expression grammar:
+  E -> E + E | E - E | E * E | E / E | ( E ) | id
+  SLR(1) without precedence information: 16 shift/reduce conflicts
+  With declarations  %left + -   %left * /   (* / bind tighter) every conflict is resolved:
+    state 10, on '*': shift 5  vs  reduce by (3) E -> E * E
+      equal precedence, '*' is left-associative -> REDUCE
+    state 10, on '+': shift 6  vs  reduce by (3) E -> E * E
+      precedence(production) > precedence('+') -> REDUCE
+    state 10, on '-': shift 7  vs  reduce by (3) E -> E * E
+      precedence(production) > precedence('-') -> REDUCE
+    state 10, on '/': shift 8  vs  reduce by (3) E -> E * E
+      equal precedence, '/' is left-associative -> REDUCE
+    state 11, on '*': shift 5  vs  reduce by (1) E -> E + E
+      precedence('*') > precedence(production) -> SHIFT
+    state 11, on '+': shift 6  vs  reduce by (1) E -> E + E
+      equal precedence, '+' is left-associative -> REDUCE
+    state 11, on '-': shift 7  vs  reduce by (1) E -> E + E
+      equal precedence, '-' is left-associative -> REDUCE
+    state 11, on '/': shift 8  vs  reduce by (1) E -> E + E
+      precedence('/') > precedence(production) -> SHIFT
+    state 12, on '*': shift 5  vs  reduce by (2) E -> E - E
+      precedence('*') > precedence(production) -> SHIFT
+    state 12, on '+': shift 6  vs  reduce by (2) E -> E - E
+      equal precedence, '+' is left-associative -> REDUCE
+    state 12, on '-': shift 7  vs  reduce by (2) E -> E - E
+      equal precedence, '-' is left-associative -> REDUCE
+    state 12, on '/': shift 8  vs  reduce by (2) E -> E - E
+      precedence('/') > precedence(production) -> SHIFT
+    state 13, on '*': shift 5  vs  reduce by (4) E -> E / E
+      equal precedence, '*' is left-associative -> REDUCE
+    state 13, on '+': shift 6  vs  reduce by (4) E -> E / E
+      precedence(production) > precedence('+') -> REDUCE
+    state 13, on '-': shift 7  vs  reduce by (4) E -> E / E
+      precedence(production) > precedence('-') -> REDUCE
+    state 13, on '/': shift 8  vs  reduce by (4) E -> E / E
+      equal precedence, '/' is left-associative -> REDUCE
++-------+----+----+----+----+----+----+----+-----+----+
+| state | (  | )  | *  | +  | -  | /  | id | $   | E  |
++-------+----+----+----+----+----+----+----+-----+----+
+| 0     | s1 |    |    |    |    |    | s3 |     | 2  |
+| 1     | s1 |    |    |    |    |    | s3 |     | 4  |
+| 2     |    |    | s5 | s6 | s7 | s8 |    | acc |    |
+| 3     |    | r6 | r6 | r6 | r6 | r6 |    | r6  |    |
+| 4     |    | s9 | s5 | s6 | s7 | s8 |    |     |    |
+| 5     | s1 |    |    |    |    |    | s3 |     | 10 |
+| 6     | s1 |    |    |    |    |    | s3 |     | 11 |
+| 7     | s1 |    |    |    |    |    | s3 |     | 12 |
+| 8     | s1 |    |    |    |    |    | s3 |     | 13 |
+| 9     |    | r5 | r5 | r5 | r5 | r5 |    | r5  |    |
+| 10    |    | r3 | r3 | r3 | r3 | r3 |    | r3  |    |
+| 11    |    | r1 | s5 | r1 | r1 | s8 |    | r1  |    |
+| 12    |    | r2 | s5 | r2 | r2 | s8 |    | r2  |    |
+| 13    |    | r4 | r4 | r4 | r4 | r4 |    | r4  |    |
++-------+----+----+----+----+----+----+----+-----+----+
+  productions:  (1) E -> E + E   (2) E -> E - E   (3) E -> E * E   (4) E -> E / E   (5) E -> ( E )   (6) E -> id   
+  Parsing '( a + b ) * ( a + b ) ' with the resolved table: tree (* (+ a b) (+ a b))
+
+  (b) Dangling else:
+  S -> IF ( C ) S | IF ( C ) S ELSE S | other
+  C -> cond
+    state 8, on 'ELSE': shift 9  vs  reduce by (1) S -> IF ( C ) S
+      shift/reduce -> resolved in favour of SHIFT (dangling-else: ELSE binds to the nearest IF)
+  'IF (cond) IF (cond) other ELSE other'  parses as  IF(IF-ELSE(other, other))   (ELSE matched with the inner IF)
+
+--- 3.16 LR analysis of the complete OBLION grammar -------------------------
++--------------------------+--------+--------------+---------------+-----------------------+
+| method                   | states | shift/reduce | reduce/reduce | parse of this program |
++--------------------------+--------+--------------+---------------+-----------------------+
+| LR(0)                    | 242    | 118          | 0             | ACCEPTED (3255 steps) |
+| SLR(1)                   | 242    | 1            | 0             | ACCEPTED (3255 steps) |
+| LALR(1)                  | 242    | 1            | 0             | ACCEPTED (3255 steps) |
+| CLR(1) (canonical LR(1)) | 1119   | 3            | 0             | ACCEPTED (3255 steps) |
++--------------------------+--------+--------------+---------------+-----------------------+
+  LALR(1) conflicts on the OBLION grammar:
+    state 195, on 'ELSE': shift 207  vs  reduce by (55) if_stmt -> IF ( expr ) stmt
+      shift/reduce -> resolved in favour of SHIFT (dangling-else: ELSE binds to the nearest IF)
+  => apart from the dangling-else conflict (resolved by SHIFT) the OBLION grammar is SLR(1), LALR(1)
+     and LR(1); LR(0) fails because of the epsilon productions (e.g. stmt_list -> eps).

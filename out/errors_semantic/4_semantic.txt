@@ -1,0 +1,401 @@
+==============================================================================
+  PHASE 4 : SYNTAX-DIRECTED TRANSLATION AND SEMANTIC ANALYSIS
+==============================================================================
+
+--- 4.1 Abstract syntax tree (decorated with types; Graphviz version in ast.dot) --
+Program SemErrors
+DeclStmt NUM
+VarDecl total : NUM
+NumLit 0  <NUM>
+FuncDecl NUM add
+|-- param: Param NUM a
+|-- param: Param NUM b
+`-- body: Block
+    `-- Return(GIVE)
+        `-- value: BinOp '+'  <NUM>
+            |-- Var a  <NUM>
+            `-- Var b  <NUM>
+FuncDecl REAL add
+|-- param: Param REAL a
+|-- param: Param REAL b
+`-- body: Block
+    `-- Return(GIVE)
+        `-- value: BinOp '+'  <REAL>
+            |-- Var a  <REAL>
+            `-- Var b  <REAL>
+FuncDecl NUM add
+|-- param: Param NUM a
+|-- param: Param NUM b
+`-- body: Block
+    `-- Return(GIVE)
+        `-- value: NumLit 0  <VOID>
+FuncDecl NUM noReturn
+|-- param: Param NUM x
+`-- body: Block
+    `-- If
+        |-- cond: BinOp '>'  <FLAG>
+        |   |-- Var x  <NUM>
+        |   `-- NumLit 0  <NUM>
+        `-- then: Return(GIVE)
+            `-- value: NumLit 1  <NUM>
+FuncDecl VOID hello
+`-- body: Block
+    `-- Return(GIVE)
+        `-- value: NumLit 5  <NUM>
+FuncDecl VOID MAIN
+`-- body: Block
+    |-- DeclStmt NUM
+    |   `-- VarDecl x : NUM
+    |       `-- NumLit 10  <NUM>
+    |-- DeclStmt NUM
+    |   `-- VarDecl x : NUM
+    |       `-- NumLit 20  <NUM>
+    |-- Assign '='
+    |   |-- target: Var y  <<error>>
+    |   `-- value: NumLit 5  <NUM>
+    |-- DeclStmt NUM
+    |   `-- VarDecl n : NUM
+    |       `-- RealLit 3.75  <REAL>
+    |-- DeclStmt TEXT
+    |   `-- VarDecl t : TEXT
+    |       `-- BinOp '-'  <<error>>
+    |           |-- TextLit "abc"  <TEXT>
+    |           `-- NumLit 1  <NUM>
+    |-- DeclStmt FLAG
+    |   `-- VarDecl f : FLAG
+    |       `-- BinOp '+'  <NUM>
+    |           |-- Var x  <NUM>
+    |           `-- NumLit 1  <NUM>
+    |-- If
+    |   |-- cond: Var x  <NUM>
+    |   `-- then: Show
+    |       `-- TextLit "x"  <TEXT>
+    |-- While
+    |   |-- cond: BinOp 'AND'  <<error>>
+    |   |   |-- Var x  <NUM>
+    |   |   `-- FlagLit TRUE  <FLAG>
+    |   `-- body: Assign '='
+    |       |-- target: Var x  <NUM>
+    |       `-- value: BinOp '-'  <NUM>
+    |           |-- Var x  <NUM>
+    |           `-- NumLit 1  <NUM>
+    |-- DeclStmt NUM
+    |   `-- VarDecl r : NUM
+    |       `-- Call add  <<error>>
+    |           |-- NumLit 1  <NUM>
+    |           |-- NumLit 2  <NUM>
+    |           `-- NumLit 3  <NUM>
+    |-- DeclStmt NUM
+    |   `-- VarDecl s : NUM
+    |       `-- Call hello  <<error>>
+    |-- DeclStmt NUM
+    |   `-- VarDecl arr : NUM[3]
+    |       |-- NumLit 1  <NUM>
+    |       |-- NumLit 2  <NUM>
+    |       |-- NumLit 3  <NUM>
+    |       `-- NumLit 4  <NUM>
+    |-- Assign '='
+    |   |-- target: ArrayElem arr  <NUM>
+    |   |   `-- index: NumLit 5  <NUM>
+    |   `-- value: NumLit 1  <NUM>
+    |-- Assign '='
+    |   |-- target: Var arr  <NUM[3]>
+    |   `-- value: NumLit 7  <VOID>
+    |-- Assign '='
+    |   |-- target: ArrayElem x  <<error>>
+    |   |   `-- index: NumLit 0  <NUM>
+    |   `-- value: NumLit 1  <NUM>
+    |-- DeclStmt NUM
+    |   `-- VarDecl m : NUM
+    |       `-- BinOp '%'  <<error>>
+    |           |-- NumLit 7  <NUM>
+    |           `-- RealLit 2.0  <REAL>
+    |-- Break(STOP)
+    |-- Switch
+    |   |-- selector: Var x  <NUM>
+    |   |-- Case 1
+    |   |   `-- Show
+    |   |       `-- TextLit "one"  <TEXT>
+    |   |-- Case 1
+    |   |   `-- Show
+    |   |       `-- TextLit "again"  <TEXT>
+    |   `-- Case 'c'
+    |       `-- Show
+    |           `-- TextLit "letter"  <TEXT>
+    |-- CallStmt
+    |   `-- Call undefinedFunc  <<error>>
+    |       `-- NumLit 3  <NUM>
+    `-- DeclStmt TEXT
+        `-- VarDecl z : TEXT
+            `-- Call add  <<error>>
+                |-- TextLit "a"  <TEXT>
+                `-- TextLit "b"  <TEXT>
+
+--- 4.2 Symbol table --------------------------------------------------------
++----+----------+-----------+----------------------+-------------------+-------+------+--------+-------+---------------+
+| #  | name     | kind      | type                 | scope             | level | line | offset | width | IR name       |
++----+----------+-----------+----------------------+-------------------+-------+------+--------+-------+---------------+
+| 1  | add      | function  | NUM add(NUM, NUM)    | global            | 0     | 5    | -      | -     | add.NUM.NUM   |
+| 2  | add      | function  | REAL add(REAL, REAL) | global            | 0     | 6    | -      | -     | add.REAL.REAL |
+| 3  | noReturn | function  | NUM noReturn(NUM)    | global            | 0     | 9    | -      | -     | noReturn      |
+| 4  | hello    | function  | VOID hello()         | global            | 0     | 13   | -      | -     | hello         |
+| 5  | MAIN     | function  | VOID MAIN()          | global            | 0     | 15   | -      | -     | main          |
+| 6  | total    | variable  | NUM                  | global            | 0     | 3    | 0      | 4     | total         |
+| 7  | a        | parameter | NUM                  | function add      | 1     | 5    | 0      | 4     | a             |
+| 8  | b        | parameter | NUM                  | function add      | 1     | 5    | 4      | 4     | b             |
+| 9  | a        | parameter | REAL                 | function add      | 1     | 6    | 0      | 8     | a             |
+| 10 | b        | parameter | REAL                 | function add      | 1     | 6    | 8      | 8     | b             |
+| 11 | x        | parameter | NUM                  | function noReturn | 1     | 9    | 0      | 4     | x             |
+| 12 | x        | variable  | NUM                  | function MAIN     | 1     | 16   | 0      | 4     | x             |
+| 13 | n        | variable  | NUM                  | function MAIN     | 1     | 19   | 4      | 4     | n             |
+| 14 | t        | variable  | TEXT                 | function MAIN     | 1     | 20   | 8      | 8     | t             |
+| 15 | f        | variable  | FLAG                 | function MAIN     | 1     | 21   | 16     | 1     | f             |
+| 16 | r        | variable  | NUM                  | function MAIN     | 1     | 24   | 17     | 4     | r             |
+| 17 | s        | variable  | NUM                  | function MAIN     | 1     | 25   | 21     | 4     | s             |
+| 18 | arr      | array     | NUM[3]               | function MAIN     | 1     | 26   | 25     | 12    | arr           |
+| 19 | m        | variable  | NUM                  | function MAIN     | 1     | 30   | 37     | 4     | m             |
+| 20 | z        | variable  | TEXT                 | function MAIN     | 1     | 38   | 41     | 8     | z             |
++----+----------+-----------+----------------------+-------------------+-------+------+--------+-------+---------------+
+  offset = position in the activation record (locals/params/temps) or in the global data area.
+  IR name = unique name used in three-address code (shadowed names get a suffix, overloaded
+  functions are mangled with their parameter types).
+
+  Scope management (a stack of hash tables; entering a block pushes, leaving pops):
+    enter scope 0 (global)  at line 2
+      enter scope 1 (function add)  at line 5
+      exit  scope 1 (function add)  removes { b, a }
+      enter scope 1 (function add)  at line 6
+      exit  scope 1 (function add)  removes { b, a }
+      enter scope 1 (function noReturn)  at line 9
+      exit  scope 1 (function noReturn)  removes { x }
+      enter scope 1 (function hello)  at line 13
+      exit  scope 1 (function hello)  removes {  }
+      enter scope 1 (function MAIN)  at line 15
+        enter scope 2 (option@line 33)  at line 33
+        exit  scope 2 (option@line 33)  removes {  }
+        enter scope 2 (option@line 34)  at line 34
+        exit  scope 2 (option@line 34)  removes {  }
+        enter scope 2 (option@line 35)  at line 35
+        exit  scope 2 (option@line 35)  removes {  }
+      exit  scope 1 (function MAIN)  removes { z, m, arr, s, r, f, t, n, x }
+    exit  scope 0 (global)  removes { total }
+
+  Activation record sizes: add.NUM.NUM=8B  add.REAL.REAL=16B  hello=0B  main=49B  noReturn=4B   global area=4B
+
+--- 4.3 Type checking, type equivalence and type conversion -----------------
+  Type equivalence: NAME equivalence for scalar types (NUM is only equivalent to NUM);
+  STRUCTURAL equivalence for arrays (same element type, and same size when both sizes are known).
+  Widening conversions inserted automatically: LETTER->NUM, NUM->REAL, LETTER->REAL, LETTER->TEXT,
+  and any value -> TEXT in a concatenation.  Narrowing requires an explicit conversion NUM(...), etc.
+
+  Type rules applied (sample):
+    line 5: arithmetic on NUM, NUM -> NUM
+    line 6: arithmetic on REAL, REAL -> REAL
+    line 10: relational on NUM, NUM -> FLAG
+    line 21: arithmetic on NUM, NUM -> NUM
+    line 23: 'x -= e' rewritten as 'x = x - e'
+    line 23: arithmetic on NUM, NUM -> NUM
+
+  Implicit conversions inserted into the AST (0):
+
+--- 4.4 Functions: overloading, argument and return checks ------------------
+  overloaded function add(NUM, NUM)  mangled as 'add.NUM.NUM'
+  overloaded function add(REAL, REAL)  mangled as 'add.REAL.REAL'
+  Overload resolution: candidates with the right number of arguments are ranked by total
+  conversion cost (exact = 0, each widening step = 1); the unique cheapest one is chosen,
+  a tie is reported as an ambiguous call.  This is ad-hoc polymorphism; '+' is likewise
+  overloaded for NUM, REAL and TEXT (concatenation).
+  Checks: argument count, argument types, array arguments must match array parameters,
+  GIVE value type vs declared return type, VOID functions cannot return a value or be used
+  in expressions, non-VOID functions must GIVE a value on every path.
+
+--- 4.5 Syntax-directed definitions and translation schemes -----------------
+  (a) S-attributed SDD for expressions  (all attributes synthesized: val, type, node)
+
++---------------+------------------------------------------------------------------------------------------------+
+| production    | semantic rules                                                                                 |
++---------------+------------------------------------------------------------------------------------------------+
+| E -> E1 + T   | E.type = max(E1.type, T.type);  E.val = E1.val + T.val;  E.node = mknode('+', E1.node, T.node) |
+| E -> E1 - T   | E.type = max(E1.type, T.type);  E.val = E1.val - T.val;  E.node = mknode('-', E1.node, T.node) |
+| E -> T        | E.type = T.type;  E.val = T.val;  E.node = T.node                                              |
+| T -> T1 * F   | T.type = max(T1.type, F.type);  T.val = T1.val * F.val;  T.node = mknode('*', T1.node, F.node) |
+| T -> T1 / F   | T.type = max(T1.type, F.type);  T.val = T1.val / F.val;  T.node = mknode('/', T1.node, F.node) |
+| T -> F        | T.type = F.type;  T.val = F.val;  T.node = F.node                                              |
+| F -> ( E )    | F.type = E.type;  F.val = E.val;  F.node = E.node                                              |
+| F -> num_lit  | F.type = NUM;   F.val = num_lit.lexval;  F.node = mkleaf(num, num_lit.lexval)                  |
+| F -> real_lit | F.type = REAL;  F.val = real_lit.lexval; F.node = mkleaf(num, real_lit.lexval)                 |
+| F -> id       | F.type = lookup(id.entry).type;  F.node = mkleaf(id, id.entry)                                 |
++---------------+------------------------------------------------------------------------------------------------+
+
+  (b) L-attributed SDD for declarations  (inherited attribute L.inh flows from the type to each name)
+
++----------------------------------------+----------------------------------------------+
+| production                             | semantic rules                               |
++----------------------------------------+----------------------------------------------+
+| D -> T L ;                             | L.inh = T.type                               |
+| T -> NUM | REAL | LETTER | TEXT | FLAG | T.type = NUM | REAL | LETTER | TEXT | FLAG   |
+| L -> L1 , V                            | L1.inh = L.inh;  V.inh = L.inh               |
+| L -> V                                 | V.inh = L.inh                                |
+| V -> id                                | addType(id.entry, V.inh)                     |
+| V -> id [ num_lit ]                    | addType(id.entry, array(num_lit.val, V.inh)) |
++----------------------------------------+----------------------------------------------+
+
+  (c) L-attributed SDD for expressions over the LL(1) grammar  (E' has inherited 'inh', synthesized 'syn')
+
++-------------------+----------------------------------------------+
+| production        | semantic rules                               |
++-------------------+----------------------------------------------+
+| E  -> T E'        | E'.inh = T.val;   E.val = E'.syn             |
+| E' -> + T E1'     | E1'.inh = E'.inh + T.val;   E'.syn = E1'.syn |
+| E' -> - T E1'     | E1'.inh = E'.inh - T.val;   E'.syn = E1'.syn |
+| E' -> eps         | E'.syn = E'.inh                              |
+| T  -> F T'        | T'.inh = F.val;   T.val = T'.syn             |
+| T' -> * F T1'     | T1'.inh = T'.inh * F.val;   T'.syn = T1'.syn |
+| T' -> / F T1'     | T1'.inh = T'.inh / F.val;   T'.syn = T1'.syn |
+| T' -> eps         | T'.syn = T'.inh                              |
+| F  -> ( E ) | num | F.val = E.val | num.lexval                   |
++-------------------+----------------------------------------------+
+
+  (d) Syntax-directed translation scheme (SDT) used by the TAC generator  (actions embedded in productions)
+
+    S -> IF ( B ) S1                { B.true = newlabel(); B.false = S.next; S1.next = S.next }
+                                     code = B.code || label(B.true) || S1.code
+    S -> IF ( B ) S1 ELSE S2        { B.false = newlabel(); S.next = newlabel() }
+                                     code = B.code || S1.code || goto S.next || label(B.false) || S2.code
+    S -> WHILE ( B ) S1             { begin = newlabel(); B.false = S.next; S1.next = begin }
+                                     code = label(begin) || B.code || S1.code || goto begin
+    S -> DO S1 WHILE ( B ) ;        { B.true = begin; B.false = S.next }
+    S -> FOR ( I ; B ; U ) S1       { test = newlabel(); cont = newlabel(); B.false = S.next }
+                                     code = I.code || label(test) || B.code || S1.code || label(cont) || U.code || goto test
+    S -> CHOOSE ( E ) { cases }     { t = E.addr; for each OPTION c: emit('if t == c goto Lc') ; emit('goto Ldefault') }
+    B -> B1 AND B2                  { B1.true = newlabel(); B1.false = B.false; B2.true = B.true; B2.false = B.false }
+    B -> B1 OR B2                   { B1.true = B.true; B1.false = newlabel(); B2.true = B.true; B2.false = B.false }
+    B -> NOT B1                     { B1.true = B.false; B1.false = B.true }
+    B -> E1 relop E2                { emit('if' E1.addr relop E2.addr 'goto' B.true); emit('goto' B.false) }
+    E -> E1 + E2                    { E.addr = newtemp(); emit(E.addr '=' E1.addr '+' E2.addr) }
+    E -> id [ E1 ]                  { t = newtemp(); emit(t '=' E1.addr '*' width); E.addr = newtemp(); emit(E.addr '=' id '[' t ']') }
+
+--- 4.6 S-attributed definition - bottom-up attribute evaluation ------------
+    Expression (line 5):  a + b
+    attributes evaluated bottom-up (post-order), each node only after its children:
+      n1:   F -> id (a)                       type = NUM,  node = mkleaf(n1)
+      n2:   F -> id (b)                       type = NUM,  node = mkleaf(n2)
+      n3:   E -> E1 + E2                      type = NUM,  val = ? (depends on variables),  node = mknode('+', n1, n2)
+    => result: type NUM, AST root n3
+
+    Expression (line 6):  a + b
+    attributes evaluated bottom-up (post-order), each node only after its children:
+      n1:   F -> id (a)                       type = REAL,  node = mkleaf(n1)
+      n2:   F -> id (b)                       type = REAL,  node = mkleaf(n2)
+      n3:   E -> E1 + E2                      type = REAL,  val = ? (depends on variables),  node = mknode('+', n1, n2)
+    => result: type REAL, AST root n3
+
+    Expression (line 20):  "abc" - 1
+    attributes evaluated bottom-up (post-order), each node only after its children:
+      n1:   F -> literal "abc"                type = TEXT,  val = "abc",  node = mkleaf(n1)
+      n2:   F -> literal 1                    type = NUM,  val = 1,  node = mkleaf(n2)
+      n3:   E -> E1 - E2                      type = <error>,  val = n1.val - n2.val = -1,  node = mknode('-', n1, n2)
+    => result: type <error>, value -1, AST root n3
+
+  (The same S-attributed scheme executed during LR parsing is shown in 3b_lr_parsing.txt, 3.13.)
+
+--- 4.7 L-attributed definitions - inherited attributes ---------------------
+    (1) Declarations - the type is passed DOWN the declarator list as an inherited attribute
+        (recorded by the recursive-descent parser while parsing):
+      line 3: D -> T L ;   T.type = NUM   =>  L.inh = T.type = NUM
+                 id = total   addType(total, NUM)
+      line 16: D -> T L ;   T.type = NUM   =>  L.inh = T.type = NUM
+                 id = x   addType(x, NUM)
+      line 17: D -> T L ;   T.type = NUM   =>  L.inh = T.type = NUM
+                 id = x   addType(x, NUM)
+      line 19: D -> T L ;   T.type = NUM   =>  L.inh = T.type = NUM
+                 id = n   addType(n, NUM)
+      line 20: D -> T L ;   T.type = TEXT   =>  L.inh = T.type = TEXT
+                 id = t   addType(t, TEXT)
+      line 21: D -> T L ;   T.type = FLAG   =>  L.inh = T.type = FLAG
+                 id = f   addType(f, FLAG)
+      line 24: D -> T L ;   T.type = NUM   =>  L.inh = T.type = NUM
+                 id = r   addType(r, NUM)
+      line 25: D -> T L ;   T.type = NUM   =>  L.inh = T.type = NUM
+                 id = s   addType(s, NUM)
+      line 26: D -> T L ;   T.type = NUM   =>  L.inh = T.type = NUM
+                 id = arr   addType(arr, array(3, NUM))
+      line 30: D -> T L ;   T.type = NUM   =>  L.inh = T.type = NUM
+                 id = m   addType(m, NUM)
+      line 38: D -> T L ;   T.type = TEXT   =>  L.inh = T.type = TEXT
+                 id = z   addType(z, TEXT)
+
+    (2) Expression evaluated with the L-attributed SDD (c) over the LL(1) grammar
+        input: (4 + 2) * 3 - 5
+
+        F  -> num       F.val = num.lexval = 4
+        T  -> F T'      T'.inh = F.val = 4
+          T' -> eps       T'.syn = T'.inh = 4
+                        T.val = T'.syn = 4
+        E  -> T E'      E'.inh = T.val = 4
+          F  -> num       F.val = num.lexval = 2
+          T  -> F T'      T'.inh = F.val = 2
+            T' -> eps       T'.syn = T'.inh = 2
+                          T.val = T'.syn = 2
+          E' -> + T E1'    E1'.inh = E'.inh + T.val = 4 + 2 = 6
+            E' -> eps       E'.syn = E'.inh = 6
+                          E'.syn = E1'.syn = 6
+                        E.val = E'.syn = 6
+      F  -> ( E )     F.val = E.val = 6
+      T  -> F T'      T'.inh = F.val = 6
+        F  -> num       F.val = num.lexval = 3
+        T' -> * F T1'    T1'.inh = T'.inh * F.val = 6 * 3 = 18
+          T' -> eps       T'.syn = T'.inh = 18
+                        T'.syn = T1'.syn = 18
+                      T.val = T'.syn = 18
+      E  -> T E'      E'.inh = T.val = 18
+        F  -> num       F.val = num.lexval = 5
+        T  -> F T'      T'.inh = F.val = 5
+          T' -> eps       T'.syn = T'.inh = 5
+                        T.val = T'.syn = 5
+        E' -> - T E1'    E1'.inh = E'.inh - T.val = 18 - 5 = 13
+          E' -> eps       E'.syn = E'.inh = 13
+                        E'.syn = E1'.syn = 13
+                      E.val = E'.syn = 13
+
+        result: 13   (inherited attributes flow left-to-right, so the SDD is L-attributed)
+
+--- 4.8 DAG construction for expressions ------------------------------------
+    (no compound expressions in this program)
+
+--- 4.9 Semantic errors and warnings ----------------------------------------
+  [semantic error] line 7, col 14: function 'add(NUM, NUM)' is already defined at line 5
+  [semantic error] line 9, col 14: function 'noReturn' must GIVE a NUM value on every path
+  [semantic error] line 13, col 25: VOID function 'hello' cannot GIVE a value
+  [semantic error] line 17, col 13: redeclaration of 'x' (previously declared as variable NUM at line 16)
+  [semantic error] line 18, col 9: undeclared identifier 'y'
+  [semantic error] line 19, col 17: type mismatch in initialization of 'n': cannot convert REAL to NUM (narrowing is not implicit; use NUM(...) for an explicit conversion)
+  [semantic error] line 20, col 24: operator '-' cannot be applied to TEXT and NUM
+  [semantic error] line 21, col 20: type mismatch in initialization of 'f': cannot convert NUM to FLAG (narrowing is not implicit; use FLAG(...) for an explicit conversion)
+  [semantic error] line 22, col 13: IF condition must be FLAG, found NUM (use a comparison such as x != 0)
+  [semantic error] line 23, col 18: operator 'AND' cannot be applied to NUM and FLAG
+  [semantic error] line 24, col 17: no matching overload for add(NUM, NUM, NUM); candidates are: add(NUM, NUM), add(REAL, REAL)
+  [semantic error] line 25, col 17: VOID function 'hello' does not return a value and cannot be used in an expression
+  [semantic error] line 26, col 13: too many initializers for array 'arr[3]' (4 given)
+  [semantic error] line 27, col 13: array index 5 is out of bounds for 'arr[3]'
+  [semantic error] line 28, col 9: cannot assign to array 'arr' as a whole; assign elements a[i]
+  [semantic error] line 29, col 9: 'x' is not an array (declared NUM)
+  [semantic error] line 30, col 19: operator '%' requires NUM operands, found NUM and REAL
+  [semantic error] line 31, col 9: STOP used outside of a loop or CHOOSE
+  [semantic warning] line 32, col 9: unreachable statement (follows GIVE/STOP/SKIP)
+  [semantic error] line 34, col 13: duplicate OPTION label 1 (first at line 33)
+  [semantic error] line 35, col 13: OPTION label 'c' (LETTER) does not match selector type NUM
+  [semantic error] line 37, col 9: call to undeclared function 'undefinedFunc'
+  [semantic error] line 38, col 18: no matching overload for add(TEXT, TEXT); candidates are: add(NUM, NUM), add(REAL, REAL)
+  [semantic warning] line 19, col 13: variable 'n' is declared but never used
+  [semantic warning] line 20, col 14: variable 't' is declared but never used
+  [semantic warning] line 21, col 14: variable 'f' is declared but never used
+  [semantic warning] line 24, col 13: variable 'r' is declared but never used
+  [semantic warning] line 25, col 13: variable 's' is declared but never used
+  [semantic warning] line 30, col 13: variable 'm' is declared but never used
+  [semantic warning] line 38, col 14: variable 'z' is declared but never used
+  Detected errors include: undeclared / redeclared identifiers, type mismatches, invalid operands,
+  non-FLAG conditions, wrong argument count/types, ambiguous overloads, bad GIVE, STOP/SKIP outside
+  loops, CHOOSE label type/duplicate errors, indexing a non-array, constant index out of bounds,
+  whole-array assignment, VOID values in expressions.  Warnings: unused variables, shadowing,
+  unreachable statements, constant division by zero.

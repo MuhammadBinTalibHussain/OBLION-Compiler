@@ -1,0 +1,19 @@
+before: [42, 7, 19, 3, 88, 21, 5, 64]
+after:  [3, 5, 7, 19, 21, 42, 64, 88]
+index of 21 = 4, index of 50 = -1
+fib(15) = 610 using 1973 calls
+gcd(84, 36) = 12
+first 10 primes: 2 3 5 7 11 13 17 19 23 29 
+1	2	
+2	4	6	8	
+3	6	9	12	15	18	
+4	8	12	16	20	24	28	32	
+1 -> one
+2 -> two+three
+3 -> three
+4 -> many
+letters: ABCDE, code of 'Z' = 90
+inner x = 2
+outer x = 1
+2.5^3 = 15.625, 7/2 = 3, 7.0/2 = 3.5, -7 % 3 = -1
+97 prime and 91 not prime: TRUE

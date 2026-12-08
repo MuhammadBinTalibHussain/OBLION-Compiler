@@ -1,0 +1,763 @@
+==============================================================================
+  PHASE 5 : INTERMEDIATE CODE GENERATION  (three-address code)
+==============================================================================
+  Instruction forms:  x = y op z | x = op y | x = y | x = a[i] | a[i] = y | goto L | if x relop y goto L |
+  if x goto L | ifFalse x goto L | param x | param &a | x = call f, n | return [x] | read x | print x | println
+  Arrays: element offset = index * width  (NUM 4, REAL 8, LETTER 1, FLAG 1, TEXT 8 bytes).
+  Booleans in conditions use jumping (short-circuit) code; CHOOSE becomes a sequence of tests.
+
+--- 5.1 Three-address code --------------------------------------------------
+FUNCTION square.NUM(x)   returns NUM
+     1:   t1 = x * x
+     2:   return t1
+END square.NUM
+
+FUNCTION square.REAL(x)   returns REAL
+     1:   t1 = x * x
+     2:   return t1
+END square.REAL
+
+FUNCTION factorial(n)   returns NUM
+     1:   if n > 1 goto L1
+     2:   return 1
+  L1:
+     3:   t1 = n - 1
+     4:   param t1
+     5:   t2 = call factorial, 1
+     6:   t3 = n * t2
+     7:   return t3
+END factorial
+
+FUNCTION sumArray(arr, size)   returns NUM
+     1:   total = 0
+     2:   i = 0
+  L2:
+     3:   if i >= size goto L4
+     4:   t1 = i * 4
+     5:   t2 = arr[t1]
+     6:   total = total + t2
+  L3:
+     7:   i = i + 1
+     8:   goto L2
+  L4:
+     9:   return total
+END sumArray
+
+FUNCTION bump()   returns VOID
+     1:   counter = counter + 1
+     2:   return
+END bump
+
+FUNCTION poly(x, y)   returns NUM
+     1:   t1 = x + y
+     2:   t2 = x + y
+     3:   t3 = t1 * t2
+     4:   t4 = x - y
+     5:   t5 = x - y
+     6:   t6 = t4 * t5
+     7:   p = t3 - t6
+     8:   t7 = x + y
+     9:   q = t7 * 2
+    10:   copy = q
+    11:   t8 = p + copy
+    12:   return t8
+END poly
+
+FUNCTION classify(a, b)   returns NUM
+     1:   r = 0
+     2:   if a <= b goto L5
+     3:   t1 = a * b
+     4:   r = t1 + 1
+     5:   goto L6
+  L5:
+     6:   t2 = a * b
+     7:   r = t2 - 1
+  L6:
+     8:   t3 = a * b
+     9:   t4 = r + t3
+    10:   return t4
+END classify
+
+FUNCTION loopWork(n, k)   returns NUM
+     1:   s = 0
+     2:   i = 0
+  L7:
+     3:   if i >= n goto L9
+     4:   t1 = i * 4
+     5:   t2 = k * 3
+     6:   t3 = t2 + i
+     7:   data[t1] = t3
+     8:   t4 = i * 4
+     9:   t5 = data[t4]
+    10:   s = s + t5
+  L8:
+    11:   i = i + 1
+    12:   goto L7
+  L9:
+    13:   return s
+END loopWork
+
+FUNCTION grade(marks)   returns TEXT
+     1:   if marks < 85 goto L10
+     2:   return "A"
+     3:   goto L11
+  L10:
+     4:   if marks < 70 goto L12
+     5:   return "B"
+     6:   goto L13
+  L12:
+     7:   if marks < 50 goto L14
+     8:   return "C"
+     9:   goto L15
+  L14:
+    10:   return "F"
+  L15:
+  L13:
+  L11:
+    11:   return
+END grade
+
+FUNCTION main()   returns VOID
+     1:   counter = 0
+     2:   PI = 3.14159
+     3:   primes[0] = 2
+     4:   primes[4] = 3
+     5:   primes[8] = 5
+     6:   primes[12] = 7
+     7:   primes[16] = 11
+     8:   age = 20
+     9:   height = 5.9
+    10:   initial = 'O'
+    11:   name = "Oblion"
+    12:   active = TRUE
+    13:   print "Program: "
+    14:   print name
+    15:   print "  initial: "
+    16:   print initial
+    17:   println
+    18:   print "age = "
+    19:   print age
+    20:   print ", height = "
+    21:   print height
+    22:   print ", active = "
+    23:   print active
+    24:   println
+    25:   a = 10
+    26:   b = 3
+    27:   t1 = b * 2
+    28:   c = a + t1
+    29:   t2 = a + b
+    30:   t3 = a + b
+    31:   d = t2 * t3
+    32:   e = a % b
+    33:   t4 = a + b
+    34:   t5 = (REAL) t4
+    35:   avg = t5 / 2.0
+    36:   t6 = 4 * 8
+    37:   unused = t6 - 2
+    38:   print "c = "
+    39:   print c
+    40:   print ", d = "
+    41:   print d
+    42:   print ", e = "
+    43:   print e
+    44:   print ", avg = "
+    45:   print avg
+    46:   println
+    47:   if age < 18 goto L16
+    48:   ifFalse active goto L16
+    49:   print "Eligible"
+    50:   println
+    51:   goto L17
+  L16:
+    52:   print "Not Eligible"
+    53:   println
+  L17:
+    54:   if a <= b goto L18
+    55:   if a <= 5 goto L19
+    56:   print "a is greater than b and 5"
+    57:   println
+    58:   goto L20
+  L19:
+    59:   print "a is greater than b only"
+    60:   println
+  L20:
+  L18:
+    61:   if a != b goto L22
+    62:   if b == 3 goto L21
+  L22:
+    63:   print "logic works"
+    64:   println
+  L21:
+    65:   day = 3
+    66:   t7 = day
+    67:   if t7 == 1 goto L24
+    68:   if t7 == 2 goto L25
+    69:   if t7 == 3 goto L26
+    70:   goto L27
+  L24:
+    71:   print "Monday"
+    72:   println
+    73:   goto L23
+  L25:
+    74:   print "Tuesday"
+    75:   println
+    76:   goto L23
+  L26:
+    77:   print "Wednesday"
+    78:   println
+    79:   goto L23
+  L27:
+    80:   print "Another day"
+    81:   println
+  L23:
+    82:   g = 'B'
+    83:   t8 = g
+    84:   if t8 == 'A' goto L29
+    85:   if t8 == 'B' goto L30
+    86:   goto L31
+  L29:
+    87:   print "Excellent"
+    88:   println
+    89:   goto L28
+  L30:
+    90:   print "Good"
+    91:   println
+    92:   goto L28
+  L31:
+    93:   print "Keep trying"
+    94:   println
+  L28:
+    95:   sum = 0
+    96:   i = 1
+  L32:
+    97:   if i > 5 goto L34
+    98:   sum = sum + i
+  L33:
+    99:   i = i + 1
+   100:   goto L32
+  L34:
+   101:   print "FOR   sum 1..5 = "
+   102:   print sum
+   103:   println
+   104:   n = 1
+  L35:
+   105:   if n >= 100 goto L36
+   106:   n = n * 2
+   107:   goto L35
+  L36:
+   108:   print "WHILE first power of 2 >= 100 = "
+   109:   print n
+   110:   println
+   111:   k = 0
+  L37:
+   112:   k = k + 1
+   113:   if k != 2 goto L40
+   114:   goto L38
+  L40:
+   115:   call bump, 0
+  L38:
+   116:   if k < 5 goto L37
+  L39:
+   117:   print "DO-WHILE counter = "
+   118:   print counter
+   119:   println
+   120:   j = 0
+  L41:
+   121:   if j >= 6 goto L43
+   122:   t9 = j * 4
+   123:   t10 = j * j
+   124:   t11 = (REAL) t10
+   125:   t12 = (REAL) 0
+   126:   t13 = PI * t12
+   127:   t14 = t11 + t13
+   128:   t15 = (NUM) t14
+   129:   scores[t9] = t15
+  L42:
+   130:   j = j + 1
+   131:   goto L41
+  L43:
+   132:   print "scores[5] = "
+   133:   t16 = scores[20]
+   134:   print t16
+   135:   print ", sum(primes) = "
+   136:   param &primes
+   137:   param 5
+   138:   t17 = call sumArray, 2
+   139:   print t17
+   140:   println
+   141:   print "square(7) = "
+   142:   param 7
+   143:   t18 = call square.NUM, 1
+   144:   print t18
+   145:   print ", square(1.5) = "
+   146:   param 1.5
+   147:   t19 = call square.REAL, 1
+   148:   print t19
+   149:   println
+   150:   print "factorial(6) = "
+   151:   param 6
+   152:   t20 = call factorial, 1
+   153:   print t20
+   154:   println
+   155:   print "grade(77) = "
+   156:   param 77
+   157:   t21 = call grade, 1
+   158:   print t21
+   159:   println
+   160:   print "poly(5, 2) = "
+   161:   param 5
+   162:   param 2
+   163:   t22 = call poly, 2
+   164:   print t22
+   165:   print ", classify(4, 3) = "
+   166:   param 4
+   167:   param 3
+   168:   t23 = call classify, 2
+   169:   print t23
+   170:   print ", loopWork(5, 2) = "
+   171:   param 5
+   172:   param 2
+   173:   t24 = call loopWork, 2
+   174:   print t24
+   175:   println
+   176:   line = ""
+   177:   p = 0
+  L44:
+   178:   if p >= 5 goto L46
+   179:   t25 = p * 4
+   180:   t26 = primes[t25]
+   181:   t27 = (TEXT) t26
+   182:   t28 = concat line, t27
+   183:   line = concat t28, " "
+  L45:
+   184:   p = p + 1
+   185:   goto L44
+  L46:
+   186:   print "primes: "
+   187:   print line
+   188:   println
+   189:   print "area of circle r=2: "
+   190:   param 2.0
+   191:   t29 = call square.REAL, 1
+   192:   t30 = PI * t29
+   193:   print t30
+   194:   println
+   195:   return
+END main
+
+  Total: 263 instructions, 46 labels.
+
+--- 5.2 Quadruples  (op, arg1, arg2, result) --------------------------------
+Function square.NUM
++---+--------+------+------+--------+------+
+| # | op     | arg1 | arg2 | result | type |
++---+--------+------+------+--------+------+
+| 0 | *      | x    | x    | t1     | NUM  |
+| 1 | return | t1   |      |        | NUM  |
++---+--------+------+------+--------+------+
+
+Function square.REAL
++---+--------+------+------+--------+------+
+| # | op     | arg1 | arg2 | result | type |
++---+--------+------+------+--------+------+
+| 0 | *      | x    | x    | t1     | REAL |
+| 1 | return | t1   |      |        | REAL |
++---+--------+------+------+--------+------+
+
+Function factorial
++---+--------+-----------+------+--------+------+
+| # | op     | arg1      | arg2 | result | type |
++---+--------+-----------+------+--------+------+
+| 0 | if>    | n         | 1    | L1     | NUM  |
+| 1 | return | 1         |      |        | NUM  |
+| 2 | label  |           |      | L1     |      |
+| 3 | -      | n         | 1    | t1     | NUM  |
+| 4 | param  | t1        |      |        | NUM  |
+| 5 | call   | factorial | 1    | t2     | NUM  |
+| 6 | *      | n         | t2   | t3     | NUM  |
+| 7 | return | t3        |      |        | NUM  |
++---+--------+-----------+------+--------+------+
+
+Function sumArray
++----+--------+-------+------+--------+------+
+| #  | op     | arg1  | arg2 | result | type |
++----+--------+-------+------+--------+------+
+| 0  | =      | 0     |      | total  | NUM  |
+| 1  | =      | 0     |      | i      | NUM  |
+| 2  | label  |       |      | L2     |      |
+| 3  | if>=   | i     | size | L4     | NUM  |
+| 4  | *      | i     | 4    | t1     | NUM  |
+| 5  | =[]    | arr   | t1   | t2     | NUM  |
+| 6  | +      | total | t2   | total  | NUM  |
+| 7  | label  |       |      | L3     |      |
+| 8  | +      | i     | 1    | i      | NUM  |
+| 9  | goto   |       |      | L2     |      |
+| 10 | label  |       |      | L4     |      |
+| 11 | return | total |      |        | NUM  |
++----+--------+-------+------+--------+------+
+
+Function bump
++---+--------+---------+------+---------+------+
+| # | op     | arg1    | arg2 | result  | type |
++---+--------+---------+------+---------+------+
+| 0 | +      | counter | 1    | counter | NUM  |
+| 1 | return |         |      |         |      |
++---+--------+---------+------+---------+------+
+
+Function poly
++----+--------+------+------+--------+------+
+| #  | op     | arg1 | arg2 | result | type |
++----+--------+------+------+--------+------+
+| 0  | +      | x    | y    | t1     | NUM  |
+| 1  | +      | x    | y    | t2     | NUM  |
+| 2  | *      | t1   | t2   | t3     | NUM  |
+| 3  | -      | x    | y    | t4     | NUM  |
+| 4  | -      | x    | y    | t5     | NUM  |
+| 5  | *      | t4   | t5   | t6     | NUM  |
+| 6  | -      | t3   | t6   | p      | NUM  |
+| 7  | +      | x    | y    | t7     | NUM  |
+| 8  | *      | t7   | 2    | q      | NUM  |
+| 9  | =      | q    |      | copy   | NUM  |
+| 10 | +      | p    | copy | t8     | NUM  |
+| 11 | return | t8   |      |        | NUM  |
++----+--------+------+------+--------+------+
+
+Function classify
++----+--------+------+------+--------+------+
+| #  | op     | arg1 | arg2 | result | type |
++----+--------+------+------+--------+------+
+| 0  | =      | 0    |      | r      | NUM  |
+| 1  | if<=   | a    | b    | L5     | NUM  |
+| 2  | *      | a    | b    | t1     | NUM  |
+| 3  | +      | t1   | 1    | r      | NUM  |
+| 4  | goto   |      |      | L6     |      |
+| 5  | label  |      |      | L5     |      |
+| 6  | *      | a    | b    | t2     | NUM  |
+| 7  | -      | t2   | 1    | r      | NUM  |
+| 8  | label  |      |      | L6     |      |
+| 9  | *      | a    | b    | t3     | NUM  |
+| 10 | +      | r    | t3   | t4     | NUM  |
+| 11 | return | t4   |      |        | NUM  |
++----+--------+------+------+--------+------+
+
+Function loopWork
++----+--------+------+------+--------+------+
+| #  | op     | arg1 | arg2 | result | type |
++----+--------+------+------+--------+------+
+| 0  | =      | 0    |      | s      | NUM  |
+| 1  | =      | 0    |      | i      | NUM  |
+| 2  | label  |      |      | L7     |      |
+| 3  | if>=   | i    | n    | L9     | NUM  |
+| 4  | *      | i    | 4    | t1     | NUM  |
+| 5  | *      | k    | 3    | t2     | NUM  |
+| 6  | +      | t2   | i    | t3     | NUM  |
+| 7  | []=    | t1   | t3   | data   | NUM  |
+| 8  | *      | i    | 4    | t4     | NUM  |
+| 9  | =[]    | data | t4   | t5     | NUM  |
+| 10 | +      | s    | t5   | s      | NUM  |
+| 11 | label  |      |      | L8     |      |
+| 12 | +      | i    | 1    | i      | NUM  |
+| 13 | goto   |      |      | L7     |      |
+| 14 | label  |      |      | L9     |      |
+| 15 | return | s    |      |        | NUM  |
++----+--------+------+------+--------+------+
+
+Function grade
++----+--------+-------+------+--------+------+
+| #  | op     | arg1  | arg2 | result | type |
++----+--------+-------+------+--------+------+
+| 0  | if<    | marks | 85   | L10    | NUM  |
+| 1  | return | "A"   |      |        | TEXT |
+| 2  | goto   |       |      | L11    |      |
+| 3  | label  |       |      | L10    |      |
+| 4  | if<    | marks | 70   | L12    | NUM  |
+| 5  | return | "B"   |      |        | TEXT |
+| 6  | goto   |       |      | L13    |      |
+| 7  | label  |       |      | L12    |      |
+| 8  | if<    | marks | 50   | L14    | NUM  |
+| 9  | return | "C"   |      |        | TEXT |
+| 10 | goto   |       |      | L15    |      |
+| 11 | label  |       |      | L14    |      |
+| 12 | return | "F"   |      |        | TEXT |
+| 13 | label  |       |      | L15    |      |
+| 14 | label  |       |      | L13    |      |
+| 15 | label  |       |      | L11    |      |
+| 16 | return |       |      |        |      |
++----+--------+-------+------+--------+------+
+
+Function main
++-----+---------+------------------------------------+------+---------+--------+
+| #   | op      | arg1                               | arg2 | result  | type   |
++-----+---------+------------------------------------+------+---------+--------+
+| 0   | =       | 0                                  |      | counter | NUM    |
+| 1   | =       | 3.14159                            |      | PI      | REAL   |
+| 2   | []=     | 0                                  | 2    | primes  | NUM    |
+| 3   | []=     | 4                                  | 3    | primes  | NUM    |
+| 4   | []=     | 8                                  | 5    | primes  | NUM    |
+| 5   | []=     | 12                                 | 7    | primes  | NUM    |
+| 6   | []=     | 16                                 | 11   | primes  | NUM    |
+| 7   | =       | 20                                 |      | age     | NUM    |
+| 8   | =       | 5.9                                |      | height  | REAL   |
+| 9   | =       | 'O'                                |      | initial | LETTER |
+| 10  | =       | "Oblion"                           |      | name    | TEXT   |
+| 11  | =       | TRUE                               |      | active  | FLAG   |
+| 12  | print   | "Program: "                        |      |         | TEXT   |
+| 13  | print   | name                               |      |         | TEXT   |
+| 14  | print   | "  initial: "                      |      |         | TEXT   |
+| 15  | print   | initial                            |      |         | LETTER |
+| 16  | println |                                    |      |         |        |
+| 17  | print   | "age = "                           |      |         | TEXT   |
+| 18  | print   | age                                |      |         | NUM    |
+| 19  | print   | ", height = "                      |      |         | TEXT   |
+| 20  | print   | height                             |      |         | REAL   |
+| 21  | print   | ", active = "                      |      |         | TEXT   |
+| 22  | print   | active                             |      |         | FLAG   |
+| 23  | println |                                    |      |         |        |
+| 24  | =       | 10                                 |      | a       | NUM    |
+| 25  | =       | 3                                  |      | b       | NUM    |
+| 26  | *       | b                                  | 2    | t1      | NUM    |
+| 27  | +       | a                                  | t1   | c       | NUM    |
+| 28  | +       | a                                  | b    | t2      | NUM    |
+| 29  | +       | a                                  | b    | t3      | NUM    |
+| 30  | *       | t2                                 | t3   | d       | NUM    |
+| 31  | %       | a                                  | b    | e       | NUM    |
+| 32  | +       | a                                  | b    | t4      | NUM    |
+| 33  | conv    | t4                                 |      | t5      | REAL   |
+| 34  | /       | t5                                 | 2.0  | avg     | REAL   |
+| 35  | *       | 4                                  | 8    | t6      | NUM    |
+| 36  | -       | t6                                 | 2    | unused  | NUM    |
+| 37  | print   | "c = "                             |      |         | TEXT   |
+| 38  | print   | c                                  |      |         | NUM    |
+| 39  | print   | ", d = "                           |      |         | TEXT   |
+| 40  | print   | d                                  |      |         | NUM    |
+| 41  | print   | ", e = "                           |      |         | TEXT   |
+| 42  | print   | e                                  |      |         | NUM    |
+| 43  | print   | ", avg = "                         |      |         | TEXT   |
+| 44  | print   | avg                                |      |         | REAL   |
+| 45  | println |                                    |      |         |        |
+| 46  | if<     | age                                | 18   | L16     | NUM    |
+| 47  | ifFalse | active                             |      | L16     |        |
+| 48  | print   | "Eligible"                         |      |         | TEXT   |
+| 49  | println |                                    |      |         |        |
+| 50  | goto    |                                    |      | L17     |        |
+| 51  | label   |                                    |      | L16     |        |
+| 52  | print   | "Not Eligible"                     |      |         | TEXT   |
+| 53  | println |                                    |      |         |        |
+| 54  | label   |                                    |      | L17     |        |
+| 55  | if<=    | a                                  | b    | L18     | NUM    |
+| 56  | if<=    | a                                  | 5    | L19     | NUM    |
+| 57  | print   | "a is greater than b and 5"        |      |         | TEXT   |
+| 58  | println |                                    |      |         |        |
+| 59  | goto    |                                    |      | L20     |        |
+| 60  | label   |                                    |      | L19     |        |
+| 61  | print   | "a is greater than b only"         |      |         | TEXT   |
+| 62  | println |                                    |      |         |        |
+| 63  | label   |                                    |      | L20     |        |
+| 64  | label   |                                    |      | L18     |        |
+| 65  | if!=    | a                                  | b    | L22     | NUM    |
+| 66  | if==    | b                                  | 3    | L21     | NUM    |
+| 67  | label   |                                    |      | L22     |        |
+| 68  | print   | "logic works"                      |      |         | TEXT   |
+| 69  | println |                                    |      |         |        |
+| 70  | label   |                                    |      | L21     |        |
+| 71  | =       | 3                                  |      | day     | NUM    |
+| 72  | =       | day                                |      | t7      | NUM    |
+| 73  | if==    | t7                                 | 1    | L24     | NUM    |
+| 74  | if==    | t7                                 | 2    | L25     | NUM    |
+| 75  | if==    | t7                                 | 3    | L26     | NUM    |
+| 76  | goto    |                                    |      | L27     |        |
+| 77  | label   |                                    |      | L24     |        |
+| 78  | print   | "Monday"                           |      |         | TEXT   |
+| 79  | println |                                    |      |         |        |
+| 80  | goto    |                                    |      | L23     |        |
+| 81  | label   |                                    |      | L25     |        |
+| 82  | print   | "Tuesday"                          |      |         | TEXT   |
+| 83  | println |                                    |      |         |        |
+| 84  | goto    |                                    |      | L23     |        |
+| 85  | label   |                                    |      | L26     |        |
+| 86  | print   | "Wednesday"                        |      |         | TEXT   |
+| 87  | println |                                    |      |         |        |
+| 88  | goto    |                                    |      | L23     |        |
+| 89  | label   |                                    |      | L27     |        |
+| 90  | print   | "Another day"                      |      |         | TEXT   |
+| 91  | println |                                    |      |         |        |
+| 92  | label   |                                    |      | L23     |        |
+| 93  | =       | 'B'                                |      | g       | LETTER |
+| 94  | =       | g                                  |      | t8      | LETTER |
+| 95  | if==    | t8                                 | 'A'  | L29     | LETTER |
+| 96  | if==    | t8                                 | 'B'  | L30     | LETTER |
+| 97  | goto    |                                    |      | L31     |        |
+| 98  | label   |                                    |      | L29     |        |
+| 99  | print   | "Excellent"                        |      |         | TEXT   |
+| 100 | println |                                    |      |         |        |
+| 101 | goto    |                                    |      | L28     |        |
+| 102 | label   |                                    |      | L30     |        |
+| 103 | print   | "Good"                             |      |         | TEXT   |
+| 104 | println |                                    |      |         |        |
+| 105 | goto    |                                    |      | L28     |        |
+| 106 | label   |                                    |      | L31     |        |
+| 107 | print   | "Keep trying"                      |      |         | TEXT   |
+| 108 | println |                                    |      |         |        |
+| 109 | label   |                                    |      | L28     |        |
+| 110 | =       | 0                                  |      | sum     | NUM    |
+| 111 | =       | 1                                  |      | i       | NUM    |
+| 112 | label   |                                    |      | L32     |        |
+| 113 | if>     | i                                  | 5    | L34     | NUM    |
+| 114 | +       | sum                                | i    | sum     | NUM    |
+| 115 | label   |                                    |      | L33     |        |
+| 116 | +       | i                                  | 1    | i       | NUM    |
+| 117 | goto    |                                    |      | L32     |        |
+| 118 | label   |                                    |      | L34     |        |
+| 119 | print   | "FOR   sum 1..5 = "                |      |         | TEXT   |
+| 120 | print   | sum                                |      |         | NUM    |
+| 121 | println |                                    |      |         |        |
+| 122 | =       | 1                                  |      | n       | NUM    |
+| 123 | label   |                                    |      | L35     |        |
+| 124 | if>=    | n                                  | 100  | L36     | NUM    |
+| 125 | *       | n                                  | 2    | n       | NUM    |
+| 126 | goto    |                                    |      | L35     |        |
+| 127 | label   |                                    |      | L36     |        |
+| 128 | print   | "WHILE first power of 2 >= 100 = " |      |         | TEXT   |
+| 129 | print   | n                                  |      |         | NUM    |
+| 130 | println |                                    |      |         |        |
+| 131 | =       | 0                                  |      | k       | NUM    |
+| 132 | label   |                                    |      | L37     |        |
+| 133 | +       | k                                  | 1    | k       | NUM    |
+| 134 | if!=    | k                                  | 2    | L40     | NUM    |
+| 135 | goto    |                                    |      | L38     |        |
+| 136 | label   |                                    |      | L40     |        |
+| 137 | call    | bump                               | 0    |         |        |
+| 138 | label   |                                    |      | L38     |        |
+| 139 | if<     | k                                  | 5    | L37     | NUM    |
+| 140 | label   |                                    |      | L39     |        |
+| 141 | print   | "DO-WHILE counter = "              |      |         | TEXT   |
+| 142 | print   | counter                            |      |         | NUM    |
+| 143 | println |                                    |      |         |        |
+| 144 | =       | 0                                  |      | j       | NUM    |
+| 145 | label   |                                    |      | L41     |        |
+| 146 | if>=    | j                                  | 6    | L43     | NUM    |
+| 147 | *       | j                                  | 4    | t9      | NUM    |
+| 148 | *       | j                                  | j    | t10     | NUM    |
+| 149 | conv    | t10                                |      | t11     | REAL   |
+| 150 | conv    | 0                                  |      | t12     | REAL   |
+| 151 | *       | PI                                 | t12  | t13     | REAL   |
+| 152 | +       | t11                                | t13  | t14     | REAL   |
+| 153 | conv    | t14                                |      | t15     | NUM    |
+| 154 | []=     | t9                                 | t15  | scores  | NUM    |
+| 155 | label   |                                    |      | L42     |        |
+| 156 | +       | j                                  | 1    | j       | NUM    |
+| 157 | goto    |                                    |      | L41     |        |
+| 158 | label   |                                    |      | L43     |        |
+| 159 | print   | "scores[5] = "                     |      |         | TEXT   |
+| 160 | =[]     | scores                             | 20   | t16     | NUM    |
+| 161 | print   | t16                                |      |         | NUM    |
+| 162 | print   | ", sum(primes) = "                 |      |         | TEXT   |
+| 163 | param&  | primes                             |      |         | NUM    |
+| 164 | param   | 5                                  |      |         | NUM    |
+| 165 | call    | sumArray                           | 2    | t17     | NUM    |
+| 166 | print   | t17                                |      |         | NUM    |
+| 167 | println |                                    |      |         |        |
+| 168 | print   | "square(7) = "                     |      |         | TEXT   |
+| 169 | param   | 7                                  |      |         | NUM    |
+| 170 | call    | square.NUM                         | 1    | t18     | NUM    |
+| 171 | print   | t18                                |      |         | NUM    |
+| 172 | print   | ", square(1.5) = "                 |      |         | TEXT   |
+| 173 | param   | 1.5                                |      |         | REAL   |
+| 174 | call    | square.REAL                        | 1    | t19     | REAL   |
+| 175 | print   | t19                                |      |         | REAL   |
+| 176 | println |                                    |      |         |        |
+| 177 | print   | "factorial(6) = "                  |      |         | TEXT   |
+| 178 | param   | 6                                  |      |         | NUM    |
+| 179 | call    | factorial                          | 1    | t20     | NUM    |
+| 180 | print   | t20                                |      |         | NUM    |
+| 181 | println |                                    |      |         |        |
+| 182 | print   | "grade(77) = "                     |      |         | TEXT   |
+| 183 | param   | 77                                 |      |         | NUM    |
+| 184 | call    | grade                              | 1    | t21     | TEXT   |
+| 185 | print   | t21                                |      |         | TEXT   |
+| 186 | println |                                    |      |         |        |
+| 187 | print   | "poly(5, 2) = "                    |      |         | TEXT   |
+| 188 | param   | 5                                  |      |         | NUM    |
+| 189 | param   | 2                                  |      |         | NUM    |
+| 190 | call    | poly                               | 2    | t22     | NUM    |
+| 191 | print   | t22                                |      |         | NUM    |
+| 192 | print   | ", classify(4, 3) = "              |      |         | TEXT   |
+| 193 | param   | 4                                  |      |         | NUM    |
+| 194 | param   | 3                                  |      |         | NUM    |
+| 195 | call    | classify                           | 2    | t23     | NUM    |
+| 196 | print   | t23                                |      |         | NUM    |
+| 197 | print   | ", loopWork(5, 2) = "              |      |         | TEXT   |
+| 198 | param   | 5                                  |      |         | NUM    |
+| 199 | param   | 2                                  |      |         | NUM    |
+| 200 | call    | loopWork                           | 2    | t24     | NUM    |
+| 201 | print   | t24                                |      |         | NUM    |
+| 202 | println |                                    |      |         |        |
+| 203 | =       | ""                                 |      | line    | TEXT   |
+| 204 | =       | 0                                  |      | p       | NUM    |
+| 205 | label   |                                    |      | L44     |        |
+| 206 | if>=    | p                                  | 5    | L46     | NUM    |
+| 207 | *       | p                                  | 4    | t25     | NUM    |
+| 208 | =[]     | primes                             | t25  | t26     | NUM    |
+| 209 | conv    | t26                                |      | t27     | TEXT   |
+| 210 | concat  | line                               | t27  | t28     | TEXT   |
+| 211 | concat  | t28                                | " "  | line    | TEXT   |
+| 212 | label   |                                    |      | L45     |        |
+| 213 | +       | p                                  | 1    | p       | NUM    |
+| 214 | goto    |                                    |      | L44     |        |
+| 215 | label   |                                    |      | L46     |        |
+| 216 | print   | "primes: "                         |      |         | TEXT   |
+| 217 | print   | line                               |      |         | TEXT   |
+| 218 | println |                                    |      |         |        |
+| 219 | print   | "area of circle r=2: "             |      |         | TEXT   |
+| 220 | param   | 2.0                                |      |         | REAL   |
+| 221 | call    | square.REAL                        | 1    | t29     | REAL   |
+| 222 | *       | PI                                 | t29  | t30     | REAL   |
+| 223 | print   | t30                                |      |         | REAL   |
+| 224 | println |                                    |      |         |        |
+| 225 | return  |                                    |      |         |        |
++-----+---------+------------------------------------+------+---------+--------+
+
+
+--- 5.3 Triples for function grade  (results referenced by position) --------
++------+--------+-------+-----------+
+| #    | op     | arg1  | arg2      |
++------+--------+-------+-----------+
+| (0)  | if<    | marks | 85 -> L10 |
+| (1)  | return | "A"   |           |
+| (2)  | goto   |       | L11       |
+| (3)  | if<    | marks | 70 -> L12 |
+| (4)  | return | "B"   |           |
+| (5)  | goto   |       | L13       |
+| (6)  | if<    | marks | 50 -> L14 |
+| (7)  | return | "C"   |           |
+| (8)  | goto   |       | L15       |
+| (9)  | return | "F"   |           |
+| (10) | return |       |           |
++------+--------+-------+-----------+
+
+--- 5.4 Translation-scheme actions applied (labels chosen for each construct) --
+  line 21: S -> IF (B) S1   B.false = L1
+  line 27: S -> FOR (I; B; U) S1   test = L2, continue = L3, B.false = L4
+  line 47: S -> IF (B) S1 ELSE S2   B.false = L5, S.next = L6
+  line 54: array data[10] width 4 -> 0 element store(s)  a[i*w] = e
+  line 55: S -> FOR (I; B; U) S1   test = L7, continue = L8, B.false = L9
+  line 65: S -> IF (B) S1 ELSE S2   B.false = L14, S.next = L15
+  line 64: S -> IF (B) S1 ELSE S2   B.false = L12, S.next = L13
+  line 63: S -> IF (B) S1 ELSE S2   B.false = L10, S.next = L11
+  line 9: array primes[5] width 4 -> 5 element store(s)  a[i*w] = e
+  line 90: S -> IF (B) S1 ELSE S2   B.false = L16, S.next = L17
+  line 98: S -> IF (B) S1 ELSE S2   B.false = L19, S.next = L20
+  line 97: S -> IF (B) S1   B.false = L18
+  line 102: S -> IF (B) S1   B.false = L21
+  line 106: CHOOSE -> test sequence 'if t == c goto Lc', 4 clause(s), exit = L23
+  line 114: CHOOSE -> test sequence 'if t == c goto Lc', 3 clause(s), exit = L28
+  line 122: S -> FOR (I; B; U) S1   test = L32, continue = L33, B.false = L34
+  line 128: S -> WHILE (B) S1   begin = L35, B.false = S.next = L36, S1.next = begin
+  line 136: S -> IF (B) S1   B.false = L40
+  line 134: S -> DO S1 WHILE (B)   B.true = L37, B.false = S.next = L39
+  line 142: array scores[6] width 4 -> 0 element store(s)  a[i*w] = e
+  line 143: S -> FOR (I; B; U) S1   test = L41, continue = L42, B.false = L43
+  line 156: S -> FOR (I; B; U) S1   test = L44, continue = L45, B.false = L46
+
+  Instruction mix:  %=1  *=22  +=22  -=6  /=1  ==26  =[]=4  []==7  call=11  concat=2  conv=5  goto=20  if relop goto=23  ifFalse=1  label=46  param=13  param&=1  print=58  println=25  return=15

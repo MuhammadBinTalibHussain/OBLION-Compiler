@@ -1,0 +1,1408 @@
+==============================================================================
+  PHASE 6 : CODE OPTIMIZATION
+==============================================================================
+
+--- 6.1 Basic blocks and control-flow graph of the ORIGINAL code ------------
+  Leaders: (1) the first instruction, (2) every jump target (label), (3) every instruction after a jump
+  or return.  A block runs from a leader up to (not including) the next leader.
+
+  Function square.NUM: 1 basic blocks
+  B0   (quads 0..1)   pred: {}   succ: {}
+          t1 = x * x
+          return t1
+
+  Function square.REAL: 1 basic blocks
+  B0   (quads 0..1)   pred: {}   succ: {}
+          t1 = x * x
+          return t1
+
+  Function factorial: 3 basic blocks
+  B0   (quads 0..0)   pred: {}   succ: {B2,B1}
+          if n > 1 goto L1
+  B1   (quads 1..1)   pred: {B0}   succ: {}
+          return 1
+  B2   (quads 2..7)   pred: {B0}   succ: {}
+        L1:
+          t1 = n - 1
+          param t1
+          t2 = call factorial, 1
+          t3 = n * t2
+          return t3
+
+  Function sumArray: 5 basic blocks
+  B0   (quads 0..1)   pred: {}   succ: {B1}
+          total = 0
+          i = 0
+  B1   (quads 2..3)   pred: {B0,B3}   succ: {B4,B2}
+        L2:
+          if i >= size goto L4
+  B2   (quads 4..6)   pred: {B1}   succ: {B3}
+          t1 = i * 4
+          t2 = arr[t1]
+          total = total + t2
+  B3   (quads 7..9)   pred: {B2}   succ: {B1}
+        L3:
+          i = i + 1
+          goto L2
+  B4   (quads 10..11)   pred: {B1}   succ: {}
+        L4:
+          return total
+
+  Function bump: 1 basic blocks
+  B0   (quads 0..1)   pred: {}   succ: {}
+          counter = counter + 1
+          return
+
+  Function poly: 1 basic blocks
+  B0   (quads 0..11)   pred: {}   succ: {}
+          t1 = x + y
+          t2 = x + y
+          t3 = t1 * t2
+          t4 = x - y
+          t5 = x - y
+          t6 = t4 * t5
+          p = t3 - t6
+          t7 = x + y
+          q = t7 * 2
+          copy = q
+          t8 = p + copy
+          return t8
+
+  Function classify: 4 basic blocks
+  B0   (quads 0..1)   pred: {}   succ: {B2,B1}
+          r = 0
+          if a <= b goto L5
+  B1   (quads 2..4)   pred: {B0}   succ: {B3}
+          t1 = a * b
+          r = t1 + 1
+          goto L6
+  B2   (quads 5..7)   pred: {B0}   succ: {B3}
+        L5:
+          t2 = a * b
+          r = t2 - 1
+  B3   (quads 8..11)   pred: {B1,B2}   succ: {}
+        L6:
+          t3 = a * b
+          t4 = r + t3
+          return t4
+
+  Function loopWork: 5 basic blocks
+  B0   (quads 0..1)   pred: {}   succ: {B1}
+          s = 0
+          i = 0
+  B1   (quads 2..3)   pred: {B0,B3}   succ: {B4,B2}
+        L7:
+          if i >= n goto L9
+  B2   (quads 4..10)   pred: {B1}   succ: {B3}
+          t1 = i * 4
+          t2 = k * 3
+          t3 = t2 + i
+          data[t1] = t3
+          t4 = i * 4
+          t5 = data[t4]
+          s = s + t5
+  B3   (quads 11..13)   pred: {B2}   succ: {B1}
+        L8:
+          i = i + 1
+          goto L7
+  B4   (quads 14..15)   pred: {B1}   succ: {}
+        L9:
+          return s
+
+  Function grade: 11 basic blocks
+  B0   (quads 0..0)   pred: {}   succ: {B3,B1}
+          if marks < 85 goto L10
+  B1   (quads 1..1)   pred: {B0}   succ: {}
+          return "A"
+  B2   (quads 2..2)   pred: {}   succ: {B10}
+          goto L11
+  B3   (quads 3..4)   pred: {B0}   succ: {B6,B4}
+        L10:
+          if marks < 70 goto L12
+  B4   (quads 5..5)   pred: {B3}   succ: {}
+          return "B"
+  B5   (quads 6..6)   pred: {}   succ: {B10}
+          goto L13
+  B6   (quads 7..8)   pred: {B3}   succ: {B9,B7}
+        L12:
+          if marks < 50 goto L14
+  B7   (quads 9..9)   pred: {B6}   succ: {}
+          return "C"
+  B8   (quads 10..10)   pred: {}   succ: {B10}
+          goto L15
+  B9   (quads 11..12)   pred: {B6}   succ: {}
+        L14:
+          return "F"
+  B10   (quads 13..16)   pred: {B2,B5,B8}   succ: {}
+        L15:
+        L13:
+        L11:
+          return
+
+  Function main: 46 basic blocks
+  B0   (quads 0..46)   pred: {}   succ: {B3,B1}
+          counter = 0
+          PI = 3.14159
+          primes[0] = 2
+          primes[4] = 3
+          primes[8] = 5
+          primes[12] = 7
+          primes[16] = 11
+          age = 20
+          height = 5.9
+          initial = 'O'
+          name = "Oblion"
+          active = TRUE
+          print "Program: "
+          print name
+          print "  initial: "
+          print initial
+          println
+          print "age = "
+          print age
+          print ", height = "
+          print height
+          print ", active = "
+          print active
+          println
+          a = 10
+          b = 3
+          t1 = b * 2
+          c = a + t1
+          t2 = a + b
+          t3 = a + b
+          d = t2 * t3
+          e = a % b
+          t4 = a + b
+          t5 = (REAL) t4
+          avg = t5 / 2.0
+          t6 = 4 * 8
+          unused = t6 - 2
+          print "c = "
+          print c
+          print ", d = "
+          print d
+          print ", e = "
+          print e
+          print ", avg = "
+          print avg
+          println
+          if age < 18 goto L16
+  B1   (quads 47..47)   pred: {B0}   succ: {B3,B2}
+          ifFalse active goto L16
+  B2   (quads 48..50)   pred: {B1}   succ: {B4}
+          print "Eligible"
+          println
+          goto L17
+  B3   (quads 51..53)   pred: {B0,B1}   succ: {B4}
+        L16:
+          print "Not Eligible"
+          println
+  B4   (quads 54..55)   pred: {B2,B3}   succ: {B8,B5}
+        L17:
+          if a <= b goto L18
+  B5   (quads 56..56)   pred: {B4}   succ: {B7,B6}
+          if a <= 5 goto L19
+  B6   (quads 57..59)   pred: {B5}   succ: {B8}
+          print "a is greater than b and 5"
+          println
+          goto L20
+  B7   (quads 60..62)   pred: {B5}   succ: {B8}
+        L19:
+          print "a is greater than b only"
+          println
+  B8   (quads 63..65)   pred: {B4,B6,B7}   succ: {B10,B9}
+        L20:
+        L18:
+          if a != b goto L22
+  B9   (quads 66..66)   pred: {B8}   succ: {B11,B10}
+          if b == 3 goto L21
+  B10   (quads 67..69)   pred: {B8,B9}   succ: {B11}
+        L22:
+          print "logic works"
+          println
+  B11   (quads 70..73)   pred: {B9,B10}   succ: {B15,B12}
+        L21:
+          day = 3
+          t7 = day
+          if t7 == 1 goto L24
+  B12   (quads 74..74)   pred: {B11}   succ: {B16,B13}
+          if t7 == 2 goto L25
+  B13   (quads 75..75)   pred: {B12}   succ: {B17,B14}
+          if t7 == 3 goto L26
+  B14   (quads 76..76)   pred: {B13}   succ: {B18}
+          goto L27
+  B15   (quads 77..80)   pred: {B11}   succ: {B19}
+        L24:
+          print "Monday"
+          println
+          goto L23
+  B16   (quads 81..84)   pred: {B12}   succ: {B19}
+        L25:
+          print "Tuesday"
+          println
+          goto L23
+  B17   (quads 85..88)   pred: {B13}   succ: {B19}
+        L26:
+          print "Wednesday"
+          println
+          goto L23
+  B18   (quads 89..91)   pred: {B14}   succ: {B19}
+        L27:
+          print "Another day"
+          println
+  B19   (quads 92..95)   pred: {B15,B16,B17,B18}   succ: {B22,B20}
+        L23:
+          g = 'B'
+          t8 = g
+          if t8 == 'A' goto L29
+  B20   (quads 96..96)   pred: {B19}   succ: {B23,B21}
+          if t8 == 'B' goto L30
+  B21   (quads 97..97)   pred: {B20}   succ: {B24}
+          goto L31
+  B22   (quads 98..101)   pred: {B19}   succ: {B25}
+        L29:
+          print "Excellent"
+          println
+          goto L28
+  B23   (quads 102..105)   pred: {B20}   succ: {B25}
+        L30:
+          print "Good"
+          println
+          goto L28
+  B24   (quads 106..108)   pred: {B21}   succ: {B25}
+        L31:
+          print "Keep trying"
+          println
+  B25   (quads 109..111)   pred: {B22,B23,B24}   succ: {B26}
+        L28:
+          sum = 0
+          i = 1
+  B26   (quads 112..113)   pred: {B25,B28}   succ: {B29,B27}
+        L32:
+          if i > 5 goto L34
+  B27   (quads 114..114)   pred: {B26}   succ: {B28}
+          sum = sum + i
+  B28   (quads 115..117)   pred: {B27}   succ: {B26}
+        L33:
+          i = i + 1
+          goto L32
+  B29   (quads 118..122)   pred: {B26}   succ: {B30}
+        L34:
+          print "FOR   sum 1..5 = "
+          print sum
+          println
+          n = 1
+  B30   (quads 123..124)   pred: {B29,B31}   succ: {B32,B31}
+        L35:
+          if n >= 100 goto L36
+  B31   (quads 125..126)   pred: {B30}   succ: {B30}
+          n = n * 2
+          goto L35
+  B32   (quads 127..131)   pred: {B30}   succ: {B33}
+        L36:
+          print "WHILE first power of 2 >= 100 = "
+          print n
+          println
+          k = 0
+  B33   (quads 132..134)   pred: {B32,B36}   succ: {B35,B34}
+        L37:
+          k = k + 1
+          if k != 2 goto L40
+  B34   (quads 135..135)   pred: {B33}   succ: {B36}
+          goto L38
+  B35   (quads 136..137)   pred: {B33}   succ: {B36}
+        L40:
+          call bump, 0
+  B36   (quads 138..139)   pred: {B34,B35}   succ: {B33,B37}
+        L38:
+          if k < 5 goto L37
+  B37   (quads 140..144)   pred: {B36}   succ: {B38}
+        L39:
+          print "DO-WHILE counter = "
+          print counter
+          println
+          j = 0
+  B38   (quads 145..146)   pred: {B37,B40}   succ: {B41,B39}
+        L41:
+          if j >= 6 goto L43
+  B39   (quads 147..154)   pred: {B38}   succ: {B40}
+          t9 = j * 4
+          t10 = j * j
+          t11 = (REAL) t10
+          t12 = (REAL) 0
+          t13 = PI * t12
+          t14 = t11 + t13
+          t15 = (NUM) t14
+          scores[t9] = t15
+  B40   (quads 155..157)   pred: {B39}   succ: {B38}
+        L42:
+          j = j + 1
+          goto L41
+  B41   (quads 158..204)   pred: {B38}   succ: {B42}
+        L43:
+          print "scores[5] = "
+          t16 = scores[20]
+          print t16
+          print ", sum(primes) = "
+          param &primes
+          param 5
+          t17 = call sumArray, 2
+          print t17
+          println
+          print "square(7) = "
+          param 7
+          t18 = call square.NUM, 1
+          print t18
+          print ", square(1.5) = "
+          param 1.5
+          t19 = call square.REAL, 1
+          print t19
+          println
+          print "factorial(6) = "
+          param 6
+          t20 = call factorial, 1
+          print t20
+          println
+          print "grade(77) = "
+          param 77
+          t21 = call grade, 1
+          print t21
+          println
+          print "poly(5, 2) = "
+          param 5
+          param 2
+          t22 = call poly, 2
+          print t22
+          print ", classify(4, 3) = "
+          param 4
+          param 3
+          t23 = call classify, 2
+          print t23
+          print ", loopWork(5, 2) = "
+          param 5
+          param 2
+          t24 = call loopWork, 2
+          print t24
+          println
+          line = ""
+          p = 0
+  B42   (quads 205..206)   pred: {B41,B44}   succ: {B45,B43}
+        L44:
+          if p >= 5 goto L46
+  B43   (quads 207..211)   pred: {B42}   succ: {B44}
+          t25 = p * 4
+          t26 = primes[t25]
+          t27 = (TEXT) t26
+          t28 = concat line, t27
+          line = concat t28, " "
+  B44   (quads 212..214)   pred: {B43}   succ: {B42}
+        L45:
+          p = p + 1
+          goto L44
+  B45   (quads 215..225)   pred: {B42}   succ: {}
+        L46:
+          print "primes: "
+          print line
+          println
+          print "area of circle r=2: "
+          param 2.0
+          t29 = call square.REAL, 1
+          t30 = PI * t29
+          print t30
+          println
+          return
+
+
+--- 6.2 DAG representation of the basic blocks (original code) --------------
+  factorial / B2:
+      n0:   leaf n0                 
+      n1:   const 1                 
+      n2:   [-] n0, n1               labels: t1
+      n3:   [param] n2              
+      n4:   [call factorial]         labels: t2
+      n5:   [*] n0, n4               labels: t3
+      n6:   [return] n5             
+
+  sumArray / B2:
+      n0:   leaf i0                 
+      n1:   const 4                 
+      n2:   [*] n0, n1               labels: t1
+      n3:   leaf arr0               
+      n4:   [=[]] n3, n2             labels: t2
+      n5:   leaf total0             
+      n6:   [+] n4, n5               labels: total
+
+  poly / B0:
+      n0:   leaf x0                 
+      n1:   leaf y0                 
+      n2:   [+] n0, n1               labels: t1, t2, t7
+      n3:   [*] n2, n2               labels: t3
+      n4:   [-] n0, n1               labels: t4, t5
+      n5:   [*] n4, n4               labels: t6
+      n6:   [-] n3, n5               labels: p
+      n7:   const 2                 
+      n8:   [*] n2, n7               labels: q, copy
+      n9:   [+] n6, n8               labels: t8
+      n10:  [return] n9             
+
+  classify / B1:
+      n0:   leaf a0                 
+      n1:   leaf b0                 
+      n2:   [*] n0, n1               labels: t1
+      n3:   const 1                 
+      n4:   [+] n2, n3               labels: r
+
+  classify / B2:
+      n0:   leaf a0                 
+      n1:   leaf b0                 
+      n2:   [*] n0, n1               labels: t2
+      n3:   const 1                 
+      n4:   [-] n2, n3               labels: r
+
+  classify / B3:
+      n0:   leaf a0                 
+      n1:   leaf b0                 
+      n2:   [*] n0, n1               labels: t3
+      n3:   leaf r0                 
+      n4:   [+] n2, n3               labels: t4
+      n5:   [return] n4             
+
+  loopWork / B2:
+      n0:   leaf i0                 
+      n1:   const 4                 
+      n2:   [*] n0, n1               labels: t1, t4
+      n3:   leaf k0                 
+      n4:   const 3                 
+      n5:   [*] n3, n4               labels: t2
+      n6:   [+] n0, n5               labels: t3
+      n7:   leaf data0              
+      n8:   [[]=] n2, n6             labels: data[]
+      n9:   [=[]] n7, n2             labels: t5
+      n10:  leaf s0                 
+      n11:  [+] n9, n10              labels: s
+
+  main / B0:
+      n0:   const 0                  labels: counter
+      n1:   const 3.14159            labels: PI
+      n2:   leaf primes0            
+      n3:   const 2                 
+      n4:   [[]=] n0, n3             labels: primes[]
+      n5:   const 4                 
+      n6:   const 3                  labels: b
+      n7:   [[]=] n5, n6             labels: primes[]
+      n8:   const 8                 
+      n9:   const 5                 
+      n10:  [[]=] n8, n9             labels: primes[]
+      n11:  const 12                
+      n12:  const 7                 
+      n13:  [[]=] n11, n12           labels: primes[]
+      n14:  const 16                
+      n15:  const 11                
+      n16:  [[]=] n14, n15           labels: primes[]
+      n17:  const 20                 labels: age
+      n18:  const 5.9                labels: height
+      n19:  const 'O'                labels: initial
+      n20:  const "Oblion"           labels: name
+      n21:  const TRUE               labels: active
+      n22:  const "Program: "       
+      n23:  [print] n22             
+      n24:  [print] n20             
+      n25:  const "  initial: "     
+      n26:  [print] n25             
+      n27:  [print] n19             
+      n28:  const "age = "          
+      n29:  [print] n28             
+      n30:  [print] n17             
+      n31:  const ", height = "     
+      n32:  [print] n31             
+      n33:  [print] n18             
+      n34:  const ", active = "     
+      n35:  [print] n34             
+      n36:  [print] n21             
+      n37:  const 10                 labels: a
+      n38:  [*] n3, n6               labels: t1
+      n39:  [+] n37, n38             labels: c
+      n40:  [+] n6, n37              labels: t2, t3, t4
+      n41:  [*] n40, n40             labels: d
+      n42:  [%] n37, n6              labels: e
+      n43:  [(REAL)] n40             labels: t5
+      n44:  const 2.0               
+      n45:  [/] n43, n44             labels: avg
+      n46:  [*] n5, n8               labels: t6
+      n47:  [-] n46, n3              labels: unused
+      n48:  const "c = "            
+      n49:  [print] n48             
+      n50:  [print] n39             
+      n51:  const ", d = "          
+      n52:  [print] n51             
+      n53:  [print] n41             
+      n54:  const ", e = "          
+      n55:  [print] n54             
+      n56:  [print] n42             
+      n57:  const ", avg = "        
+      n58:  [print] n57             
+      n59:  [print] n45             
+      n60:  const 18                
+      n61:  [if<] n17, n60           labels: goto L16
+
+  main / B39:
+      n0:   leaf j0                 
+      n1:   const 4                 
+      n2:   [*] n0, n1               labels: t9
+      n3:   [*] n0, n0               labels: t10
+      n4:   [(REAL)] n3              labels: t11
+      n5:   const 0                 
+      n6:   [(REAL)] n5              labels: t12
+      n7:   leaf PI0                
+      n8:   [*] n6, n7               labels: t13
+      n9:   [+] n4, n8               labels: t14
+      n10:  [(NUM)] n9               labels: t15
+      n11:  leaf scores0            
+      n12:  [[]=] n2, n10            labels: scores[]
+
+  main / B43:
+      n0:   leaf p0                 
+      n1:   const 4                 
+      n2:   [*] n0, n1               labels: t25
+      n3:   leaf primes0            
+      n4:   [=[]] n3, n2             labels: t26
+      n5:   [(TEXT)] n4              labels: t27
+      n6:   leaf line0              
+      n7:   [concat] n6, n5          labels: t28
+      n8:   const " "               
+      n9:   [concat] n7, n8          labels: line
+
+  (leaf x0 = initial value of x on entry to the block; 'labels' = names holding the node's value at
+   the end of the block.  A node with several labels, or reached twice, is a common subexpression.)
+
+--- 6.3 Loops (dominators and back edges) -----------------------------------
+  [sumArray] natural loop: header B1, blocks {B1, B2}, back edge B2 -> B1
+  [loopWork] natural loop: header B1, blocks {B1, B2}, back edge B2 -> B1
+  [main] natural loop: header B1, blocks {B1, B2}, back edge B2 -> B1
+  [main] natural loop: header B4, blocks {B4, B5}, back edge B5 -> B4
+  [main] natural loop: header B11, blocks {B11, B12}, back edge B12 -> B11
+  [main] natural loop: header B14, blocks {B14, B15}, back edge B15 -> B14
+  [main] natural loop: header B7, blocks {B7, B8, B9}, back edge B9 -> B7
+
+--- 6.4 Optimisations applied (each change shown as  before  =>  after) -----
+
+  [1] Constant folding & algebraic simplification   (27 changes)
+  Operations whose operands are constants are evaluated at compile time (4 * 8 => 32), identities such as
+  x+0, x*1, x*0, x-x are simplified, and conditional jumps on constant conditions become 'goto' or vanish.
+      [sumArray] line 28: t3 = 0 * 4                     =>  t3 = 0
+      [loopWork] line 56: t6 = 0 * 4                     =>  t6 = 0
+      [main] line 86: t6 = 4 * 8                     =>  t6 = 32
+      [main] line 144: t12 = (REAL) 0                 =>  t12 = 0.0
+      [main] line 82: t1 = 3 * 2                     =>  t1 = 6
+      [main] line 82: c = 10 + 6                     =>  c = 16
+      [main] line 83: t2 = 10 + 3                    =>  t2 = 13
+      [main] line 83: t3 = 10 + 3                    =>  t3 = 13
+      [main] line 83: d = 13 * 13                    =>  d = 169
+      [main] line 84: e = 10 % 3                     =>  e = 1
+      [main] line 85: t4 = 10 + 3                    =>  t4 = 13
+      [main] line 85: t5 = (REAL) 13                 =>  t5 = 13.0
+      [main] line 85: avg = 13.0 / 2.0               =>  avg = 6.5
+      [main] line 86: unused = 32 - 2                =>  unused = 30
+      [main] line 90: if 20 < 18 goto L16            =>  (removed: condition always false)
+      [main] line 90: ifFalse TRUE goto L16          =>  (removed: condition always false)
+      [main] line 97: if 10 <= 3 goto L18            =>  (removed: condition always false)
+      [main] line 98: if 10 <= 5 goto L19            =>  (removed: condition always false)
+      [main] line 102: if 10 != 3 goto L22            =>  goto L22
+      [main] line 102: if 3 == 3 goto L21             =>  goto L21
+      [main] line 107: if 3 == 1 goto L24             =>  (removed: condition always false)
+      [main] line 108: if 3 == 2 goto L25             =>  (removed: condition always false)
+      [main] line 109: if 3 == 3 goto L26             =>  goto L26
+      [main] line 115: if 'B' == 'A' goto L29         =>  (removed: condition always false)
+      [main] line 116: if 'B' == 'B' goto L30         =>  goto L30
+      [main] line 144: t31 = 0 * 4                    =>  t31 = 0
+      [main] line 157: t32 = 0 * 4                    =>  t32 = 0
+
+  [2] Constant propagation (global)   (37 changes)
+  Iterative forward data-flow analysis over the CFG with the lattice UNDEF > CONST c > NAC.  Uses of a
+  variable whose value is the same constant on every path are replaced by that constant (enables folding).
+      [sumArray] line 28: t3 = i * 4                     =>  t3 = 0 * 4
+      [loopWork] line 56: t6 = i * 4                     =>  t6 = 0 * 4
+      [main] line 77: print name                     =>  print "Oblion"
+      [main] line 77: print initial                  =>  print 'O'
+      [main] line 78: print age                      =>  print 20
+      [main] line 78: print height                   =>  print 5.9
+      [main] line 78: print active                   =>  print TRUE
+      [main] line 82: t1 = b * 2                     =>  t1 = 3 * 2
+      [main] line 82: c = a + t1                     =>  c = 10 + 6
+      [main] line 83: t2 = a + b                     =>  t2 = 10 + 3
+      [main] line 83: t3 = a + b                     =>  t3 = 10 + 3
+      [main] line 83: d = t2 * t3                    =>  d = 13 * 13
+      [main] line 84: e = a % b                      =>  e = 10 % 3
+      [main] line 85: t4 = a + b                     =>  t4 = 10 + 3
+      [main] line 85: t5 = (REAL) t4                 =>  t5 = (REAL) 13
+      [main] line 85: avg = t5 / 2.0                 =>  avg = 13.0 / 2.0
+      [main] line 86: unused = t6 - 2                =>  unused = 32 - 2
+      [main] line 87: print c                        =>  print 16
+      [main] line 87: print d                        =>  print 169
+      [main] line 87: print e                        =>  print 1
+      [main] line 87: print avg                      =>  print 6.5
+      [main] line 90: if age < 18 goto L16           =>  if 20 < 18 goto L16
+      [main] line 90: ifFalse active goto L16        =>  ifFalse TRUE goto L16
+      [main] line 97: if a <= b goto L18             =>  if 10 <= 3 goto L18
+      [main] line 98: if a <= 5 goto L19             =>  if 10 <= 5 goto L19
+      [main] line 102: if a != b goto L22             =>  if 10 != 3 goto L22
+      [main] line 102: if b == 3 goto L21             =>  if 3 == 3 goto L21
+      [main] line 106: t7 = day                       =>  t7 = 3
+      [main] line 107: if t7 == 1 goto L24            =>  if 3 == 1 goto L24
+      [main] line 108: if t7 == 2 goto L25            =>  if 3 == 2 goto L25
+      [main] line 109: if t7 == 3 goto L26            =>  if 3 == 3 goto L26
+      [main] line 114: t8 = g                         =>  t8 = 'B'
+      [main] line 115: if t8 == 'A' goto L29          =>  if 'B' == 'A' goto L29
+      [main] line 116: if t8 == 'B' goto L30          =>  if 'B' == 'B' goto L30
+      [main] line 144: t13 = PI * t12                 =>  t13 = PI * 0.0
+      [main] line 144: t31 = j * 4                    =>  t31 = 0 * 4
+      [main] line 157: t32 = p * 4                    =>  t32 = 0 * 4
+
+  [3] Copy propagation (global)   (13 changes)
+  Available-copies analysis: after 'x = y', later uses of x are replaced by y while neither x nor y is
+  redefined on any path; the copy then often becomes dead.
+      [sumArray] line 28: t2 = arr[t1]                   =>  t2 = arr[t3]
+      [poly] line 42: t8 = p + copy                  =>  t8 = p + q
+      [poly] line 39: t3 = t1 * t2                   =>  t3 = t1 * t1
+      [poly] line 39: t6 = t4 * t5                   =>  t6 = t4 * t4
+      [poly] line 40: q = t7 * 2                     =>  q = t1 * 2
+      [classify] line 47: r = t1 + 1                     =>  r = t5 + 1
+      [classify] line 48: r = t2 - 1                     =>  r = t5 - 1
+      [classify] line 49: t4 = r + t3                    =>  t4 = r + t5
+      [loopWork] line 57: t5 = data[t4]                  =>  t5 = data[t1]
+      [loopWork] line 56: data[t1] = t3                  =>  data[t6] = t3
+      [loopWork] line 57: t5 = data[t1]                  =>  t5 = data[t6]
+      [main] line 144: scores[t9] = t15               =>  scores[t31] = t15
+      [main] line 157: t26 = primes[t25]              =>  t26 = primes[t32]
+
+  [4] Common subexpression elimination (local, DAG-based)   (4 changes)
+  Each basic block is turned into a DAG (value numbering).  If an expression node already exists and its
+  value is still held by some name, the recomputation is replaced by a copy from that name.
+      [poly] line 39: t2 = x + y                     =>  t2 = t1
+      [poly] line 39: t5 = x - y                     =>  t5 = t4
+      [poly] line 40: t7 = x + y                     =>  t7 = t1
+      [loopWork] line 57: t4 = i * 4                     =>  t4 = t1
+
+  [5] Common subexpression elimination (global, available expressions)   (1 change)
+  Available-expressions analysis across blocks: an expression computed on every path to a point (and not
+  killed) is saved in a new temporary at each computation and reused instead of recomputed.
+      [classify] line 49: t3 = a * b                     =>  t3 = t5   (value saved in t5 at: t2 = a * b ; t1 = a * b)
+
+  [6] Dead-code elimination (liveness)   (36 changes)
+  Backward live-variable analysis; an assignment whose target is never used afterwards (and has no side
+  effect) is deleted.  Repeated until nothing changes.
+      [sumArray] line 28: t1 = t3                        =>  (removed: 't1' is never used afterwards)
+      [poly] line 41: copy = q                       =>  (removed: 'copy' is never used afterwards)
+      [poly] line 40: t7 = t1                        =>  (removed: 't7' is never used afterwards)
+      [poly] line 39: t5 = t4                        =>  (removed: 't5' is never used afterwards)
+      [poly] line 39: t2 = t1                        =>  (removed: 't2' is never used afterwards)
+      [classify] line 46: r = 0                          =>  (removed: 'r' is never used afterwards)
+      [classify] line 47: t1 = t5                        =>  (removed: 't1' is never used afterwards)
+      [classify] line 48: t2 = t5                        =>  (removed: 't2' is never used afterwards)
+      [classify] line 49: t3 = t5                        =>  (removed: 't3' is never used afterwards)
+      [loopWork] line 57: t4 = t1                        =>  (removed: 't4' is never used afterwards)
+      [loopWork] line 56: t1 = t6                        =>  (removed: 't1' is never used afterwards)
+      [main] line 86: unused = 30                    =>  (removed: 'unused' is never used afterwards)
+      [main] line 86: t6 = 32                        =>  (removed: 't6' is never used afterwards)
+      [main] line 85: avg = 6.5                      =>  (removed: 'avg' is never used afterwards)
+      [main] line 85: t5 = 13.0                      =>  (removed: 't5' is never used afterwards)
+      [main] line 85: t4 = 13                        =>  (removed: 't4' is never used afterwards)
+      [main] line 84: e = 1                          =>  (removed: 'e' is never used afterwards)
+      [main] line 83: d = 169                        =>  (removed: 'd' is never used afterwards)
+      [main] line 83: t3 = 13                        =>  (removed: 't3' is never used afterwards)
+      [main] line 83: t2 = 13                        =>  (removed: 't2' is never used afterwards)
+      [main] line 82: c = 16                         =>  (removed: 'c' is never used afterwards)
+      [main] line 82: t1 = 6                         =>  (removed: 't1' is never used afterwards)
+      [main] line 81: b = 3                          =>  (removed: 'b' is never used afterwards)
+      [main] line 81: a = 10                         =>  (removed: 'a' is never used afterwards)
+      [main] line 75: active = TRUE                  =>  (removed: 'active' is never used afterwards)
+      [main] line 74: name = "Oblion"                =>  (removed: 'name' is never used afterwards)
+      [main] line 73: initial = 'O'                  =>  (removed: 'initial' is never used afterwards)
+      [main] line 72: height = 5.9                   =>  (removed: 'height' is never used afterwards)
+      [main] line 71: age = 20                       =>  (removed: 'age' is never used afterwards)
+      [main] line 106: t7 = 3                         =>  (removed: 't7' is never used afterwards)
+      [main] line 105: day = 3                        =>  (removed: 'day' is never used afterwards)
+      [main] line 114: t8 = 'B'                       =>  (removed: 't8' is never used afterwards)
+      [main] line 113: g = 'B'                        =>  (removed: 'g' is never used afterwards)
+      [main] line 144: t12 = 0.0                      =>  (removed: 't12' is never used afterwards)
+      [main] line 144: t9 = t31                       =>  (removed: 't9' is never used afterwards)
+      [main] line 157: t25 = t32                      =>  (removed: 't25' is never used afterwards)
+
+  [7] Unreachable code & jump optimization   (37 changes)
+  Blocks not reachable from the entry are removed; jumps to jumps are threaded; 'if c goto L1; goto L2; L1:'
+  becomes 'ifNot c goto L2'; jumps to the next instruction and unused labels are deleted.
+      [grade] line 63: goto L11                       =>  (removed: unreachable code)
+      [grade] line 64: goto L13                       =>  (removed: unreachable code)
+      [grade] line 65: goto L15                       =>  (removed: unreachable code)
+      [grade] line 66: return                         =>  (removed: unreachable code)
+      [main] line 98: goto L20                       =>  jump threaded to L22
+      [main] line 102: goto L21                       =>  jump threaded to L26
+      [main] line 107: goto L23                       =>  jump threaded to L30
+      [main] line 108: goto L23                       =>  jump threaded to L30
+      [main] line 109: goto L23                       =>  jump threaded to L30
+      [main] line 136: if k != 2 goto L40 ; goto L38  =>  if k == 2 goto L38  (condition inverted)
+      [main] line 93: print "Not Eligible"           =>  (removed: unreachable code)
+      [main] line 93: println                        =>  (removed: unreachable code)
+      [main] line 99: print "a is greater than b only" =>  (removed: unreachable code)
+      [main] line 99: println                        =>  (removed: unreachable code)
+      [main] line 102: goto L22                       =>  (removed: unreachable code)
+      [main] line 102: goto L26                       =>  (removed: unreachable code)
+      [main] line 106: goto L27                       =>  (removed: unreachable code)
+      [main] line 107: print "Monday"                 =>  (removed: unreachable code)
+      [main] line 107: println                        =>  (removed: unreachable code)
+      [main] line 107: goto L30                       =>  (removed: unreachable code)
+      [main] line 108: print "Tuesday"                =>  (removed: unreachable code)
+      [main] line 108: println                        =>  (removed: unreachable code)
+      [main] line 108: goto L30                       =>  (removed: unreachable code)
+      [main] line 110: print "Another day"            =>  (removed: unreachable code)
+      [main] line 110: println                        =>  (removed: unreachable code)
+      [main] line 116: goto L30                       =>  (removed: unreachable code)
+      [main] line 114: goto L31                       =>  (removed: unreachable code)
+      [main] line 115: print "Excellent"              =>  (removed: unreachable code)
+      [main] line 115: println                        =>  (removed: unreachable code)
+      [main] line 115: goto L28                       =>  (removed: unreachable code)
+      [main] line 117: print "Keep trying"            =>  (removed: unreachable code)
+      [main] line 117: println                        =>  (removed: unreachable code)
+      [main] line 91: goto L17                       =>  (removed: jumps to the next instruction)
+      [main] line 98: goto L22                       =>  (removed: jumps to the next instruction)
+      [main] line 109: goto L26                       =>  (removed: jumps to the next instruction)
+      [main] line 109: goto L30                       =>  (removed: jumps to the next instruction)
+      [main] line 116: goto L28                       =>  (removed: jumps to the next instruction)
+
+  [8] Loop-invariant code motion   (2 changes)
+  Natural loops are found from back edges (n -> h where h dominates n).  Computations whose operands do not
+  change inside the loop are moved to a new preheader block, so they run once instead of every iteration.
+      [loopWork] line 56: t2 = k * 3                     =>  moved out of loop (header B1) into preheader L48
+      [main] line 144: t13 = PI * 0.0                 =>  moved out of loop (header B11) into preheader L50
+
+  [9] Strength reduction of induction variables   (4 changes)
+  For a basic induction variable i (i = i +/- c only) a derived value t = i * k is replaced by a new
+  variable s initialised to i*k in the preheader and increased by c*k next to every update of i:
+  an expensive multiplication per iteration becomes an addition.
+      [sumArray] line 28: t1 = i * 4             =>  t1 = t3   (t3 = i*4 kept up to date with 't3 = t3 +/- 4*step' after each update of i)
+      [loopWork] line 56: t1 = i * 4             =>  t1 = t6   (t6 = i*4 kept up to date with 't6 = t6 +/- 4*step' after each update of i)
+      [main] line 144: t9 = j * 4             =>  t9 = t31   (t31 = j*4 kept up to date with 't31 = t31 +/- 4*step' after each update of j)
+      [main] line 157: t25 = p * 4            =>  t25 = t32   (t32 = p*4 kept up to date with 't32 = t32 +/- 4*step' after each update of p)
+
+  [10] Machine-dependent optimisation: peephole optimisation of the target code (Phase 7).
+  Global optimisation = the data-flow based passes above (constant/copy propagation, global CSE,
+  liveness-based dead-code elimination, loop optimisation), iterated 24 rounds to a fixed point.
+
+--- 6.5 Optimized three-address code ----------------------------------------
+FUNCTION square.NUM(x)   returns NUM
+     1:   t1 = x * x
+     2:   return t1
+END square.NUM
+
+FUNCTION square.REAL(x)   returns REAL
+     1:   t1 = x * x
+     2:   return t1
+END square.REAL
+
+FUNCTION factorial(n)   returns NUM
+     1:   if n > 1 goto L1
+     2:   return 1
+  L1:
+     3:   t1 = n - 1
+     4:   param t1
+     5:   t2 = call factorial, 1
+     6:   t3 = n * t2
+     7:   return t3
+END factorial
+
+FUNCTION sumArray(arr, size)   returns NUM
+     1:   total = 0
+     2:   i = 0
+     3:   t3 = 0
+  L2:
+     4:   if i >= size goto L4
+     5:   t2 = arr[t3]
+     6:   total = total + t2
+     7:   i = i + 1
+     8:   t3 = t3 + 4
+     9:   goto L2
+  L4:
+    10:   return total
+END sumArray
+
+FUNCTION bump()   returns VOID
+     1:   counter = counter + 1
+     2:   return
+END bump
+
+FUNCTION poly(x, y)   returns NUM
+     1:   t1 = x + y
+     2:   t3 = t1 * t1
+     3:   t4 = x - y
+     4:   t6 = t4 * t4
+     5:   p = t3 - t6
+     6:   q = t1 * 2
+     7:   t8 = p + q
+     8:   return t8
+END poly
+
+FUNCTION classify(a, b)   returns NUM
+     1:   if a <= b goto L5
+     2:   t5 = a * b
+     3:   r = t5 + 1
+     4:   goto L6
+  L5:
+     5:   t5 = a * b
+     6:   r = t5 - 1
+  L6:
+     7:   t4 = r + t5
+     8:   return t4
+END classify
+
+FUNCTION loopWork(n, k)   returns NUM
+     1:   s = 0
+     2:   i = 0
+     3:   t2 = k * 3
+     4:   t6 = 0
+  L7:
+     5:   if i >= n goto L9
+     6:   t3 = t2 + i
+     7:   data[t6] = t3
+     8:   t5 = data[t6]
+     9:   s = s + t5
+    10:   i = i + 1
+    11:   t6 = t6 + 4
+    12:   goto L7
+  L9:
+    13:   return s
+END loopWork
+
+FUNCTION grade(marks)   returns TEXT
+     1:   if marks < 85 goto L10
+     2:   return "A"
+  L10:
+     3:   if marks < 70 goto L12
+     4:   return "B"
+  L12:
+     5:   if marks < 50 goto L14
+     6:   return "C"
+  L14:
+     7:   return "F"
+END grade
+
+FUNCTION main()   returns VOID
+     1:   counter = 0
+     2:   PI = 3.14159
+     3:   primes[0] = 2
+     4:   primes[4] = 3
+     5:   primes[8] = 5
+     6:   primes[12] = 7
+     7:   primes[16] = 11
+     8:   print "Program: "
+     9:   print "Oblion"
+    10:   print "  initial: "
+    11:   print 'O'
+    12:   println
+    13:   print "age = "
+    14:   print 20
+    15:   print ", height = "
+    16:   print 5.9
+    17:   print ", active = "
+    18:   print TRUE
+    19:   println
+    20:   print "c = "
+    21:   print 16
+    22:   print ", d = "
+    23:   print 169
+    24:   print ", e = "
+    25:   print 1
+    26:   print ", avg = "
+    27:   print 6.5
+    28:   println
+    29:   print "Eligible"
+    30:   println
+    31:   print "a is greater than b and 5"
+    32:   println
+    33:   print "logic works"
+    34:   println
+    35:   print "Wednesday"
+    36:   println
+    37:   print "Good"
+    38:   println
+    39:   sum = 0
+    40:   i = 1
+  L32:
+    41:   if i > 5 goto L34
+    42:   sum = sum + i
+    43:   i = i + 1
+    44:   goto L32
+  L34:
+    45:   print "FOR   sum 1..5 = "
+    46:   print sum
+    47:   println
+    48:   n = 1
+  L35:
+    49:   if n >= 100 goto L36
+    50:   n = n * 2
+    51:   goto L35
+  L36:
+    52:   print "WHILE first power of 2 >= 100 = "
+    53:   print n
+    54:   println
+    55:   k = 0
+  L37:
+    56:   k = k + 1
+    57:   if k == 2 goto L38
+    58:   call bump, 0
+  L38:
+    59:   if k < 5 goto L37
+    60:   print "DO-WHILE counter = "
+    61:   print counter
+    62:   println
+    63:   j = 0
+    64:   t13 = PI * 0.0
+    65:   t31 = 0
+  L41:
+    66:   if j >= 6 goto L43
+    67:   t10 = j * j
+    68:   t11 = (REAL) t10
+    69:   t14 = t11 + t13
+    70:   t15 = (NUM) t14
+    71:   scores[t31] = t15
+    72:   j = j + 1
+    73:   t31 = t31 + 4
+    74:   goto L41
+  L43:
+    75:   print "scores[5] = "
+    76:   t16 = scores[20]
+    77:   print t16
+    78:   print ", sum(primes) = "
+    79:   param &primes
+    80:   param 5
+    81:   t17 = call sumArray, 2
+    82:   print t17
+    83:   println
+    84:   print "square(7) = "
+    85:   param 7
+    86:   t18 = call square.NUM, 1
+    87:   print t18
+    88:   print ", square(1.5) = "
+    89:   param 1.5
+    90:   t19 = call square.REAL, 1
+    91:   print t19
+    92:   println
+    93:   print "factorial(6) = "
+    94:   param 6
+    95:   t20 = call factorial, 1
+    96:   print t20
+    97:   println
+    98:   print "grade(77) = "
+    99:   param 77
+   100:   t21 = call grade, 1
+   101:   print t21
+   102:   println
+   103:   print "poly(5, 2) = "
+   104:   param 5
+   105:   param 2
+   106:   t22 = call poly, 2
+   107:   print t22
+   108:   print ", classify(4, 3) = "
+   109:   param 4
+   110:   param 3
+   111:   t23 = call classify, 2
+   112:   print t23
+   113:   print ", loopWork(5, 2) = "
+   114:   param 5
+   115:   param 2
+   116:   t24 = call loopWork, 2
+   117:   print t24
+   118:   println
+   119:   line = ""
+   120:   p = 0
+   121:   t32 = 0
+  L44:
+   122:   if p >= 5 goto L46
+   123:   t26 = primes[t32]
+   124:   t27 = (TEXT) t26
+   125:   t28 = concat line, t27
+   126:   line = concat t28, " "
+   127:   p = p + 1
+   128:   t32 = t32 + 4
+   129:   goto L44
+  L46:
+   130:   print "primes: "
+   131:   print line
+   132:   println
+   133:   print "area of circle r=2: "
+   134:   param 2.0
+   135:   t29 = call square.REAL, 1
+   136:   t30 = PI * t29
+   137:   print t30
+   138:   println
+   139:   return
+END main
+
+
+--- 6.6 Original vs optimized, side by side ---------------------------------
+
+  FUNCTION square.NUM
+  ORIGINAL  (2 lines)                           | OPTIMIZED  (2 lines)
+  ----------------------------------------------+----------------------------------------------
+      t1 = x * x                                |     t1 = x * x
+      return t1                                 |     return t1
+
+  FUNCTION square.REAL
+  ORIGINAL  (2 lines)                           | OPTIMIZED  (2 lines)
+  ----------------------------------------------+----------------------------------------------
+      t1 = x * x                                |     t1 = x * x
+      return t1                                 |     return t1
+
+  FUNCTION factorial
+  ORIGINAL  (8 lines)                           | OPTIMIZED  (8 lines)
+  ----------------------------------------------+----------------------------------------------
+      if n > 1 goto L1                          |     if n > 1 goto L1
+      return 1                                  |     return 1
+  L1:                                           | L1:
+      t1 = n - 1                                |     t1 = n - 1
+      param t1                                  |     param t1
+      t2 = call factorial, 1                    |     t2 = call factorial, 1
+      t3 = n * t2                               |     t3 = n * t2
+      return t3                                 |     return t3
+
+  FUNCTION sumArray
+  ORIGINAL  (12 lines)                          | OPTIMIZED  (12 lines)
+  ----------------------------------------------+----------------------------------------------
+      total = 0                                 |     total = 0
+      i = 0                                     |     i = 0
+  L2:                                           |     t3 = 0
+      if i >= size goto L4                      | L2:
+      t1 = i * 4                                |     if i >= size goto L4
+      t2 = arr[t1]                              |     t2 = arr[t3]
+      total = total + t2                        |     total = total + t2
+  L3:                                           |     i = i + 1
+      i = i + 1                                 |     t3 = t3 + 4
+      goto L2                                   |     goto L2
+  L4:                                           | L4:
+      return total                              |     return total
+
+  FUNCTION bump
+  ORIGINAL  (2 lines)                           | OPTIMIZED  (2 lines)
+  ----------------------------------------------+----------------------------------------------
+      counter = counter + 1                     |     counter = counter + 1
+      return                                    |     return
+
+  FUNCTION poly
+  ORIGINAL  (12 lines)                          | OPTIMIZED  (8 lines)
+  ----------------------------------------------+----------------------------------------------
+      t1 = x + y                                |     t1 = x + y
+      t2 = x + y                                |     t3 = t1 * t1
+      t3 = t1 * t2                              |     t4 = x - y
+      t4 = x - y                                |     t6 = t4 * t4
+      t5 = x - y                                |     p = t3 - t6
+      t6 = t4 * t5                              |     q = t1 * 2
+      p = t3 - t6                               |     t8 = p + q
+      t7 = x + y                                |     return t8
+      q = t7 * 2                                | 
+      copy = q                                  | 
+      t8 = p + copy                             | 
+      return t8                                 | 
+
+  FUNCTION classify
+  ORIGINAL  (12 lines)                          | OPTIMIZED  (10 lines)
+  ----------------------------------------------+----------------------------------------------
+      r = 0                                     |     if a <= b goto L5
+      if a <= b goto L5                         |     t5 = a * b
+      t1 = a * b                                |     r = t5 + 1
+      r = t1 + 1                                |     goto L6
+      goto L6                                   | L5:
+  L5:                                           |     t5 = a * b
+      t2 = a * b                                |     r = t5 - 1
+      r = t2 - 1                                | L6:
+  L6:                                           |     t4 = r + t5
+      t3 = a * b                                |     return t4
+      t4 = r + t3                               | 
+      return t4                                 | 
+
+  FUNCTION loopWork
+  ORIGINAL  (16 lines)                          | OPTIMIZED  (15 lines)
+  ----------------------------------------------+----------------------------------------------
+      s = 0                                     |     s = 0
+      i = 0                                     |     i = 0
+  L7:                                           |     t2 = k * 3
+      if i >= n goto L9                         |     t6 = 0
+      t1 = i * 4                                | L7:
+      t2 = k * 3                                |     if i >= n goto L9
+      t3 = t2 + i                               |     t3 = t2 + i
+      data[t1] = t3                             |     data[t6] = t3
+      t4 = i * 4                                |     t5 = data[t6]
+      t5 = data[t4]                             |     s = s + t5
+      s = s + t5                                |     i = i + 1
+  L8:                                           |     t6 = t6 + 4
+      i = i + 1                                 |     goto L7
+      goto L7                                   | L9:
+  L9:                                           |     return s
+      return s                                  | 
+
+  FUNCTION grade
+  ORIGINAL  (17 lines)                          | OPTIMIZED  (10 lines)
+  ----------------------------------------------+----------------------------------------------
+      if marks < 85 goto L10                    |     if marks < 85 goto L10
+      return "A"                                |     return "A"
+      goto L11                                  | L10:
+  L10:                                          |     if marks < 70 goto L12
+      if marks < 70 goto L12                    |     return "B"
+      return "B"                                | L12:
+      goto L13                                  |     if marks < 50 goto L14
+  L12:                                          |     return "C"
+      if marks < 50 goto L14                    | L14:
+      return "C"                                |     return "F"
+      goto L15                                  | 
+  L14:                                          | 
+      return "F"                                | 
+  L15:                                          | 
+  L13:                                          | 
+  L11:                                          | 
+      return                                    | 
+
+  FUNCTION main
+  ORIGINAL  (226 lines)                         | OPTIMIZED  (149 lines)
+  ----------------------------------------------+----------------------------------------------
+      counter = 0                               |     counter = 0
+      PI = 3.14159                              |     PI = 3.14159
+      primes[0] = 2                             |     primes[0] = 2
+      primes[4] = 3                             |     primes[4] = 3
+      primes[8] = 5                             |     primes[8] = 5
+      primes[12] = 7                            |     primes[12] = 7
+      primes[16] = 11                           |     primes[16] = 11
+      age = 20                                  |     print "Program: "
+      height = 5.9                              |     print "Oblion"
+      initial = 'O'                             |     print "  initial: "
+      name = "Oblion"                           |     print 'O'
+      active = TRUE                             |     println
+      print "Program: "                         |     print "age = "
+      print name                                |     print 20
+      print "  initial: "                       |     print ", height = "
+      print initial                             |     print 5.9
+      println                                   |     print ", active = "
+      print "age = "                            |     print TRUE
+      print age                                 |     println
+      print ", height = "                       |     print "c = "
+      print height                              |     print 16
+      print ", active = "                       |     print ", d = "
+      print active                              |     print 169
+      println                                   |     print ", e = "
+      a = 10                                    |     print 1
+      b = 3                                     |     print ", avg = "
+      t1 = b * 2                                |     print 6.5
+      c = a + t1                                |     println
+      t2 = a + b                                |     print "Eligible"
+      t3 = a + b                                |     println
+      d = t2 * t3                               |     print "a is greater than b and 5"
+      e = a % b                                 |     println
+      t4 = a + b                                |     print "logic works"
+      t5 = (REAL) t4                            |     println
+      avg = t5 / 2.0                            |     print "Wednesday"
+      t6 = 4 * 8                                |     println
+      unused = t6 - 2                           |     print "Good"
+      print "c = "                              |     println
+      print c                                   |     sum = 0
+      print ", d = "                            |     i = 1
+      print d                                   | L32:
+      print ", e = "                            |     if i > 5 goto L34
+      print e                                   |     sum = sum + i
+      print ", avg = "                          |     i = i + 1
+      print avg                                 |     goto L32
+      println                                   | L34:
+      if age < 18 goto L16                      |     print "FOR   sum 1..5 = "
+      ifFalse active goto L16                   |     print sum
+      print "Eligible"                          |     println
+      println                                   |     n = 1
+      goto L17                                  | L35:
+  L16:                                          |     if n >= 100 goto L36
+      print "Not Eligible"                      |     n = n * 2
+      println                                   |     goto L35
+  L17:                                          | L36:
+      if a <= b goto L18                        |     print "WHILE first power of 2 >= 100 = "
+      if a <= 5 goto L19                        |     print n
+      print "a is greater than b and 5"         |     println
+      println                                   |     k = 0
+      goto L20                                  | L37:
+  L19:                                          |     k = k + 1
+      print "a is greater than b only"          |     if k == 2 goto L38
+      println                                   |     call bump, 0
+  L20:                                          | L38:
+  L18:                                          |     if k < 5 goto L37
+      if a != b goto L22                        |     print "DO-WHILE counter = "
+      if b == 3 goto L21                        |     print counter
+  L22:                                          |     println
+      print "logic works"                       |     j = 0
+      println                                   |     t13 = PI * 0.0
+  L21:                                          |     t31 = 0
+      day = 3                                   | L41:
+      t7 = day                                  |     if j >= 6 goto L43
+      if t7 == 1 goto L24                       |     t10 = j * j
+      if t7 == 2 goto L25                       |     t11 = (REAL) t10
+      if t7 == 3 goto L26                       |     t14 = t11 + t13
+      goto L27                                  |     t15 = (NUM) t14
+  L24:                                          |     scores[t31] = t15
+      print "Monday"                            |     j = j + 1
+      println                                   |     t31 = t31 + 4
+      goto L23                                  |     goto L41
+  L25:                                          | L43:
+      print "Tuesday"                           |     print "scores[5] = "
+      println                                   |     t16 = scores[20]
+      goto L23                                  |     print t16
+  L26:                                          |     print ", sum(primes) = "
+      print "Wednesday"                         |     param &primes
+      println                                   |     param 5
+      goto L23                                  |     t17 = call sumArray, 2
+  L27:                                          |     print t17
+      print "Another day"                       |     println
+      println                                   |     print "square(7) = "
+  L23:                                          |     param 7
+      g = 'B'                                   |     t18 = call square.NUM, 1
+      t8 = g                                    |     print t18
+      if t8 == 'A' goto L29                     |     print ", square(1.5) = "
+      if t8 == 'B' goto L30                     |     param 1.5
+      goto L31                                  |     t19 = call square.REAL, 1
+  L29:                                          |     print t19
+      print "Excellent"                         |     println
+      println                                   |     print "factorial(6) = "
+      goto L28                                  |     param 6
+  L30:                                          |     t20 = call factorial, 1
+      print "Good"                              |     print t20
+      println                                   |     println
+      goto L28                                  |     print "grade(77) = "
+  L31:                                          |     param 77
+      print "Keep trying"                       |     t21 = call grade, 1
+      println                                   |     print t21
+  L28:                                          |     println
+      sum = 0                                   |     print "poly(5, 2) = "
+      i = 1                                     |     param 5
+  L32:                                          |     param 2
+      if i > 5 goto L34                         |     t22 = call poly, 2
+      sum = sum + i                             |     print t22
+  L33:                                          |     print ", classify(4, 3) = "
+      i = i + 1                                 |     param 4
+      goto L32                                  |     param 3
+  L34:                                          |     t23 = call classify, 2
+      print "FOR   sum 1..5 = "                 |     print t23
+      print sum                                 |     print ", loopWork(5, 2) = "
+      println                                   |     param 5
+      n = 1                                     |     param 2
+  L35:                                          |     t24 = call loopWork, 2
+      if n >= 100 goto L36                      |     print t24
+      n = n * 2                                 |     println
+      goto L35                                  |     line = ""
+  L36:                                          |     p = 0
+      print "WHILE first power of 2 >= 100 = "  |     t32 = 0
+      print n                                   | L44:
+      println                                   |     if p >= 5 goto L46
+      k = 0                                     |     t26 = primes[t32]
+  L37:                                          |     t27 = (TEXT) t26
+      k = k + 1                                 |     t28 = concat line, t27
+      if k != 2 goto L40                        |     line = concat t28, " "
+      goto L38                                  |     p = p + 1
+  L40:                                          |     t32 = t32 + 4
+      call bump, 0                              |     goto L44
+  L38:                                          | L46:
+      if k < 5 goto L37                         |     print "primes: "
+  L39:                                          |     print line
+      print "DO-WHILE counter = "               |     println
+      print counter                             |     print "area of circle r=2: "
+      println                                   |     param 2.0
+      j = 0                                     |     t29 = call square.REAL, 1
+  L41:                                          |     t30 = PI * t29
+      if j >= 6 goto L43                        |     print t30
+      t9 = j * 4                                |     println
+      t10 = j * j                               |     return
+      t11 = (REAL) t10                          | 
+      t12 = (REAL) 0                            | 
+      t13 = PI * t12                            | 
+      t14 = t11 + t13                           | 
+      t15 = (NUM) t14                           | 
+      scores[t9] = t15                          | 
+  L42:                                          | 
+      j = j + 1                                 | 
+      goto L41                                  | 
+  L43:                                          | 
+      print "scores[5] = "                      | 
+      t16 = scores[20]                          | 
+      print t16                                 | 
+      print ", sum(primes) = "                  | 
+      param &primes                             | 
+      param 5                                   | 
+      t17 = call sumArray, 2                    | 
+      print t17                                 | 
+      println                                   | 
+      print "square(7) = "                      | 
+      param 7                                   | 
+      t18 = call square.NUM, 1                  | 
+      print t18                                 | 
+      print ", square(1.5) = "                  | 
+      param 1.5                                 | 
+      t19 = call square.REAL, 1                 | 
+      print t19                                 | 
+      println                                   | 
+      print "factorial(6) = "                   | 
+      param 6                                   | 
+      t20 = call factorial, 1                   | 
+      print t20                                 | 
+      println                                   | 
+      print "grade(77) = "                      | 
+      param 77                                  | 
+      t21 = call grade, 1                       | 
+      print t21                                 | 
+      println                                   | 
+      print "poly(5, 2) = "                     | 
+      param 5                                   | 
+      param 2                                   | 
+      t22 = call poly, 2                        | 
+      print t22                                 | 
+      print ", classify(4, 3) = "               | 
+      param 4                                   | 
+      param 3                                   | 
+      t23 = call classify, 2                    | 
+      print t23                                 | 
+      print ", loopWork(5, 2) = "               | 
+      param 5                                   | 
+      param 2                                   | 
+      t24 = call loopWork, 2                    | 
+      print t24                                 | 
+      println                                   | 
+      line = ""                                 | 
+      p = 0                                     | 
+  L44:                                          | 
+      if p >= 5 goto L46                        | 
+      t25 = p * 4                               | 
+      t26 = primes[t25]                         | 
+      t27 = (TEXT) t26                          | 
+      t28 = concat line, t27                    | 
+      line = concat t28, " "                    | 
+  L45:                                          | 
+      p = p + 1                                 | 
+      goto L44                                  | 
+  L46:                                          | 
+      print "primes: "                          | 
+      print line                                | 
+      println                                   | 
+      print "area of circle r=2: "              | 
+      param 2.0                                 | 
+      t29 = call square.REAL, 1                 | 
+      t30 = PI * t29                            | 
+      print t30                                 | 
+      println                                   | 
+      return                                    | 
+
+--- 6.7 Summary -------------------------------------------------------------
++-------------+------------+-----------+----------+---------------+--------------+
+| function    | TAC before | TAC after | saved    | blocks before | blocks after |
++-------------+------------+-----------+----------+---------------+--------------+
+| square.NUM  | 2          | 2         | 0        | 1             | 1            |
+| square.REAL | 2          | 2         | 0        | 1             | 1            |
+| factorial   | 7          | 7         | 0        | 3             | 3            |
+| sumArray    | 9          | 10        | -1       | 5             | 4            |
+| bump        | 2          | 2         | 0        | 1             | 1            |
+| poly        | 12         | 8         | 4        | 1             | 1            |
+| classify    | 10         | 8         | 2        | 4             | 4            |
+| loopWork    | 13         | 13        | 0        | 5             | 4            |
+| grade       | 11         | 7         | 4        | 11            | 7            |
+| main        | 195        | 139       | 56       | 46            | 17           |
+| TOTAL       | 263        | 198       | 65 (24%) |               |              |
++-------------+------------+-----------+----------+---------------+--------------+

@@ -1,0 +1,17 @@
+digraph CFG {
+  subgraph "cluster_get" {
+    label="get";
+    "get_B0" [shape=box, fontname="Consolas", label="B0\lt1 = i * 4\lt2 = v[t1]\lreturn t2\l"];
+  }
+  subgraph "cluster_main" {
+    label="main";
+    "main_B0" [shape=box, fontname="Consolas", label="B0\ldata[0] = 10\ldata[4] = 20\ldata[8] = 30\ldata[12] = 40\li = 0\l"];
+    "main_B1" [shape=box, fontname="Consolas", label="B1\lL1:\lif i > 4 goto L2\l"];
+    "main_B2" [shape=box, fontname="Consolas", label="B2\lprint \"data[\"\lprint i\lprint \"] = \"\lparam &data\lparam i\lt1 = call get, 2\lprint t1\lprintln\li = i + 1\lgoto L1\l"];
+    "main_B3" [shape=box, fontname="Consolas", label="B3\lL2:\lreturn\l"];
+    "main_B0" -> "main_B1";
+    "main_B1" -> "main_B3";
+    "main_B1" -> "main_B2";
+    "main_B2" -> "main_B1";
+  }
+}

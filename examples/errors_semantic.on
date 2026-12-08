@@ -1,0 +1,40 @@
+// errors_semantic.on - syntactically correct but SEMANTICALLY wrong program
+OBLION SemErrors {
+    NUM total = 0;
+
+    FUNC NUM add(NUM a, NUM b) { GIVE a + b; }
+    FUNC REAL add(REAL a, REAL b) { GIVE a + b; }
+    FUNC NUM add(NUM a, NUM b) { GIVE 0; }          // redefinition of add(NUM, NUM)
+
+    FUNC NUM noReturn(NUM x) {                       // missing GIVE on some path
+        IF (x > 0) GIVE 1;
+    }
+
+    FUNC VOID hello() { GIVE 5; }                    // VOID function returns a value
+
+    MAIN {
+        NUM x = 10;
+        NUM x = 20;                                  // redeclared in the same scope
+        y = 5;                                       // undeclared variable
+        NUM n = 3.75;                                // REAL -> NUM needs an explicit NUM(...)
+        TEXT t = "abc" - 1;                          // '-' not defined for TEXT
+        FLAG f = x + 1;                              // NUM assigned to FLAG
+        IF (x) SHOW("x");                            // condition must be FLAG
+        WHILE (x AND TRUE) x--;                      // AND needs FLAG operands
+        NUM r = add(1, 2, 3);                        // wrong number of arguments
+        NUM s = hello();                             // VOID function used in an expression
+        NUM arr[3] = {1, 2, 3, 4};                   // too many initializers
+        arr[5] = 1;                                  // constant index out of bounds
+        arr = 7;                                     // assigning a whole array
+        x[0] = 1;                                    // x is not an array
+        NUM m = 7 % 2.0;                             // '%' needs NUM operands
+        STOP;                                        // STOP outside loop / CHOOSE
+        CHOOSE (x) {
+            OPTION 1: SHOW("one");
+            OPTION 1: SHOW("again");                 // duplicate OPTION label
+            OPTION 'c': SHOW("letter");              // label type differs from selector
+        }
+        undefinedFunc(3);                            // call to undeclared function
+        TEXT z = add("a", "b");                      // no matching overload
+    }
+}

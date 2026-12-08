@@ -1,0 +1,12 @@
+What is your name?
+Hello, Ayesha! How many calculations?
+Calculation 1: enter  number operator number
+  12.0 * 3.5 = 42.0
+Calculation 2: enter  number operator number
+  cannot divide by zero, result set to 0
+  10.0 / 0.0 = 0.0
+Calculation 3: enter  number operator number
+  7.0 - 2.5 = 4.5
+Sum of all results = 46.5
+Enter 3 marks:
+Best mark = 91

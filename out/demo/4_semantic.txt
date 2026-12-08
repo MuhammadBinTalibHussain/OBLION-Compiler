@@ -1,0 +1,942 @@
+==============================================================================
+  PHASE 4 : SYNTAX-DIRECTED TRANSLATION AND SEMANTIC ANALYSIS
+==============================================================================
+
+--- 4.1 Abstract syntax tree (decorated with types; Graphviz version in ast.dot) --
+Program Showcase
+DeclStmt NUM
+VarDecl counter : NUM
+NumLit 0  <NUM>
+DeclStmt REAL
+VarDecl PI : REAL
+RealLit 3.14159  <REAL>
+DeclStmt NUM
+VarDecl primes : NUM[5]
+NumLit 2  <NUM>
+NumLit 3  <NUM>
+NumLit 5  <NUM>
+NumLit 7  <NUM>
+NumLit 11  <NUM>
+FuncDecl NUM square
+|-- param: Param NUM x
+`-- body: Block
+    `-- Return(GIVE)
+        `-- value: BinOp '*'  <NUM>
+            |-- Var x  <NUM>
+            `-- Var x  <NUM>
+FuncDecl REAL square
+|-- param: Param REAL x
+`-- body: Block
+    `-- Return(GIVE)
+        `-- value: BinOp '*'  <REAL>
+            |-- Var x  <REAL>
+            `-- Var x  <REAL>
+FuncDecl NUM factorial
+|-- param: Param NUM n
+`-- body: Block
+    |-- If
+    |   |-- cond: BinOp '<='  <FLAG>
+    |   |   |-- Var n  <NUM>
+    |   |   `-- NumLit 1  <NUM>
+    |   `-- then: Return(GIVE)
+    |       `-- value: NumLit 1  <NUM>
+    `-- Return(GIVE)
+        `-- value: BinOp '*'  <NUM>
+            |-- Var n  <NUM>
+            `-- Call factorial  <NUM>
+                `-- BinOp '-'  <NUM>
+                    |-- Var n  <NUM>
+                    `-- NumLit 1  <NUM>
+FuncDecl NUM sumArray
+|-- param: Param NUM[] arr (by ref)
+|-- param: Param NUM size
+`-- body: Block
+    |-- DeclStmt NUM
+    |   `-- VarDecl total : NUM
+    |       `-- NumLit 0  <NUM>
+    |-- For
+    |   |-- init: DeclStmt NUM
+    |   |   `-- VarDecl i : NUM
+    |   |       `-- NumLit 0  <NUM>
+    |   |-- cond: BinOp '<'  <FLAG>
+    |   |   |-- Var i  <NUM>
+    |   |   `-- Var size  <NUM>
+    |   |-- update: Assign '='
+    |   |   |-- target: Var i  <NUM>
+    |   |   `-- value: BinOp '+'  <NUM>
+    |   |       |-- Var i  <NUM>
+    |   |       `-- NumLit 1  <NUM>
+    |   `-- body: Block
+    |       `-- Assign '='
+    |           |-- target: Var total  <NUM>
+    |           `-- value: BinOp '+'  <NUM>
+    |               |-- Var total  <NUM>
+    |               `-- ArrayElem arr  <NUM>
+    |                   `-- index: Var i  <NUM>
+    `-- Return(GIVE)
+        `-- value: Var total  <NUM>
+FuncDecl VOID bump
+`-- body: Block
+    `-- Assign '='
+        |-- target: Var counter  <NUM>
+        `-- value: BinOp '+'  <NUM>
+            |-- Var counter  <NUM>
+            `-- NumLit 1  <NUM>
+FuncDecl NUM poly
+|-- param: Param NUM x
+|-- param: Param NUM y
+`-- body: Block
+    |-- DeclStmt NUM
+    |   `-- VarDecl p : NUM
+    |       `-- BinOp '-'  <NUM>
+    |           |-- BinOp '*'  <NUM>
+    |           |   |-- BinOp '+'  <NUM>
+    |           |   |   |-- Var x  <NUM>
+    |           |   |   `-- Var y  <NUM>
+    |           |   `-- BinOp '+'  <NUM>
+    |           |       |-- Var x  <NUM>
+    |           |       `-- Var y  <NUM>
+    |           `-- BinOp '*'  <NUM>
+    |               |-- BinOp '-'  <NUM>
+    |               |   |-- Var x  <NUM>
+    |               |   `-- Var y  <NUM>
+    |               `-- BinOp '-'  <NUM>
+    |                   |-- Var x  <NUM>
+    |                   `-- Var y  <NUM>
+    |-- DeclStmt NUM
+    |   `-- VarDecl q : NUM
+    |       `-- BinOp '*'  <NUM>
+    |           |-- BinOp '+'  <NUM>
+    |           |   |-- Var x  <NUM>
+    |           |   `-- Var y  <NUM>
+    |           `-- NumLit 2  <NUM>
+    |-- DeclStmt NUM
+    |   `-- VarDecl copy : NUM
+    |       `-- Var q  <NUM>
+    `-- Return(GIVE)
+        `-- value: BinOp '+'  <NUM>
+            |-- Var p  <NUM>
+            `-- Var copy  <NUM>
+FuncDecl NUM classify
+|-- param: Param NUM a
+|-- param: Param NUM b
+`-- body: Block
+    |-- DeclStmt NUM
+    |   `-- VarDecl r : NUM
+    |       `-- NumLit 0  <NUM>
+    |-- If
+    |   |-- cond: BinOp '>'  <FLAG>
+    |   |   |-- Var a  <NUM>
+    |   |   `-- Var b  <NUM>
+    |   |-- then: Assign '='
+    |   |   |-- target: Var r  <NUM>
+    |   |   `-- value: BinOp '+'  <NUM>
+    |   |       |-- BinOp '*'  <NUM>
+    |   |       |   |-- Var a  <NUM>
+    |   |       |   `-- Var b  <NUM>
+    |   |       `-- NumLit 1  <NUM>
+    |   `-- else: Assign '='
+    |       |-- target: Var r  <NUM>
+    |       `-- value: BinOp '-'  <NUM>
+    |           |-- BinOp '*'  <NUM>
+    |           |   |-- Var a  <NUM>
+    |           |   `-- Var b  <NUM>
+    |           `-- NumLit 1  <NUM>
+    `-- Return(GIVE)
+        `-- value: BinOp '+'  <NUM>
+            |-- Var r  <NUM>
+            `-- BinOp '*'  <NUM>
+                |-- Var a  <NUM>
+                `-- Var b  <NUM>
+FuncDecl NUM loopWork
+|-- param: Param NUM n
+|-- param: Param NUM k
+`-- body: Block
+    |-- DeclStmt NUM
+    |   `-- VarDecl s : NUM
+    |       `-- NumLit 0  <NUM>
+    |-- DeclStmt NUM
+    |   `-- VarDecl data : NUM[10]
+    |-- For
+    |   |-- init: DeclStmt NUM
+    |   |   `-- VarDecl i : NUM
+    |   |       `-- NumLit 0  <NUM>
+    |   |-- cond: BinOp '<'  <FLAG>
+    |   |   |-- Var i  <NUM>
+    |   |   `-- Var n  <NUM>
+    |   |-- update: Assign '='
+    |   |   |-- target: Var i  <NUM>
+    |   |   `-- value: BinOp '+'  <NUM>
+    |   |       |-- Var i  <NUM>
+    |   |       `-- NumLit 1  <NUM>
+    |   `-- body: Block
+    |       |-- Assign '='
+    |       |   |-- target: ArrayElem data  <NUM>
+    |       |   |   `-- index: Var i  <NUM>
+    |       |   `-- value: BinOp '+'  <NUM>
+    |       |       |-- BinOp '*'  <NUM>
+    |       |       |   |-- Var k  <NUM>
+    |       |       |   `-- NumLit 3  <NUM>
+    |       |       `-- Var i  <NUM>
+    |       `-- Assign '='
+    |           |-- target: Var s  <NUM>
+    |           `-- value: BinOp '+'  <NUM>
+    |               |-- Var s  <NUM>
+    |               `-- ArrayElem data  <NUM>
+    |                   `-- index: Var i  <NUM>
+    `-- Return(GIVE)
+        `-- value: Var s  <NUM>
+FuncDecl TEXT grade
+|-- param: Param NUM marks
+`-- body: Block
+    `-- If
+        |-- cond: BinOp '>='  <FLAG>
+        |   |-- Var marks  <NUM>
+        |   `-- NumLit 85  <NUM>
+        |-- then: Return(GIVE)
+        |   `-- value: TextLit "A"  <TEXT>
+        `-- else: If
+            |-- cond: BinOp '>='  <FLAG>
+            |   |-- Var marks  <NUM>
+            |   `-- NumLit 70  <NUM>
+            |-- then: Return(GIVE)
+            |   `-- value: TextLit "B"  <TEXT>
+            `-- else: If
+                |-- cond: BinOp '>='  <FLAG>
+                |   |-- Var marks  <NUM>
+                |   `-- NumLit 50  <NUM>
+                |-- then: Return(GIVE)
+                |   `-- value: TextLit "C"  <TEXT>
+                `-- else: Return(GIVE)
+                    `-- value: TextLit "F"  <TEXT>
+FuncDecl VOID MAIN
+`-- body: Block
+    |-- DeclStmt NUM
+    |   `-- VarDecl age : NUM
+    |       `-- NumLit 20  <NUM>
+    |-- DeclStmt REAL
+    |   `-- VarDecl height : REAL
+    |       `-- RealLit 5.9  <REAL>
+    |-- DeclStmt LETTER
+    |   `-- VarDecl initial : LETTER
+    |       `-- LetterLit 'O'  <LETTER>
+    |-- DeclStmt TEXT
+    |   `-- VarDecl name : TEXT
+    |       `-- TextLit "Oblion"  <TEXT>
+    |-- DeclStmt FLAG
+    |   `-- VarDecl active : FLAG
+    |       `-- FlagLit TRUE  <FLAG>
+    |-- Show
+    |   |-- TextLit "Program: "  <TEXT>
+    |   |-- Var name  <TEXT>
+    |   |-- TextLit "  initial: "  <TEXT>
+    |   `-- Var initial  <LETTER>
+    |-- Show
+    |   |-- TextLit "age = "  <TEXT>
+    |   |-- Var age  <NUM>
+    |   |-- TextLit ", height = "  <TEXT>
+    |   |-- Var height  <REAL>
+    |   |-- TextLit ", active = "  <TEXT>
+    |   `-- Var active  <FLAG>
+    |-- DeclStmt NUM
+    |   |-- VarDecl a : NUM
+    |   |   `-- NumLit 10  <NUM>
+    |   `-- VarDecl b : NUM
+    |       `-- NumLit 3  <NUM>
+    |-- DeclStmt NUM
+    |   `-- VarDecl c : NUM
+    |       `-- BinOp '+'  <NUM>
+    |           |-- Var a  <NUM>
+    |           `-- BinOp '*'  <NUM>
+    |               |-- Var b  <NUM>
+    |               `-- NumLit 2  <NUM>
+    |-- DeclStmt NUM
+    |   `-- VarDecl d : NUM
+    |       `-- BinOp '*'  <NUM>
+    |           |-- BinOp '+'  <NUM>
+    |           |   |-- Var a  <NUM>
+    |           |   `-- Var b  <NUM>
+    |           `-- BinOp '+'  <NUM>
+    |               |-- Var a  <NUM>
+    |               `-- Var b  <NUM>
+    |-- DeclStmt NUM
+    |   `-- VarDecl e : NUM
+    |       `-- BinOp '%'  <NUM>
+    |           |-- Var a  <NUM>
+    |           `-- Var b  <NUM>
+    |-- DeclStmt REAL
+    |   `-- VarDecl avg : REAL
+    |       `-- BinOp '/'  <REAL>
+    |           |-- Cast (implicit) to REAL
+    |           |   `-- BinOp '+'  <NUM>
+    |           |       |-- Var a  <NUM>
+    |           |       `-- Var b  <NUM>
+    |           `-- RealLit 2.0  <REAL>
+    |-- DeclStmt NUM
+    |   `-- VarDecl unused : NUM
+    |       `-- BinOp '-'  <NUM>
+    |           |-- BinOp '*'  <NUM>
+    |           |   |-- NumLit 4  <NUM>
+    |           |   `-- NumLit 8  <NUM>
+    |           `-- NumLit 2  <NUM>
+    |-- Show
+    |   |-- TextLit "c = "  <TEXT>
+    |   |-- Var c  <NUM>
+    |   |-- TextLit ", d = "  <TEXT>
+    |   |-- Var d  <NUM>
+    |   |-- TextLit ", e = "  <TEXT>
+    |   |-- Var e  <NUM>
+    |   |-- TextLit ", avg = "  <TEXT>
+    |   `-- Var avg  <REAL>
+    |-- If
+    |   |-- cond: BinOp 'AND'  <FLAG>
+    |   |   |-- BinOp '>='  <FLAG>
+    |   |   |   |-- Var age  <NUM>
+    |   |   |   `-- NumLit 18  <NUM>
+    |   |   `-- Var active  <FLAG>
+    |   |-- then: Block
+    |   |   `-- Show
+    |   |       `-- TextLit "Eligible"  <TEXT>
+    |   `-- else: Block
+    |       `-- Show
+    |           `-- TextLit "Not Eligible"  <TEXT>
+    |-- If
+    |   |-- cond: BinOp '>'  <FLAG>
+    |   |   |-- Var a  <NUM>
+    |   |   `-- Var b  <NUM>
+    |   `-- then: Block
+    |       `-- If
+    |           |-- cond: BinOp '>'  <FLAG>
+    |           |   |-- Var a  <NUM>
+    |           |   `-- NumLit 5  <NUM>
+    |           |-- then: Show
+    |           |   `-- TextLit "a is greater than b and 5"  <TEXT>
+    |           `-- else: Show
+    |               `-- TextLit "a is greater than b only"  <TEXT>
+    |-- If
+    |   |-- cond: BinOp 'OR'  <FLAG>
+    |   |   |-- UnaryOp 'NOT'  <FLAG>
+    |   |   |   `-- BinOp '=='  <FLAG>
+    |   |   |       |-- Var a  <NUM>
+    |   |   |       `-- Var b  <NUM>
+    |   |   `-- BinOp '!='  <FLAG>
+    |   |       |-- Var b  <NUM>
+    |   |       `-- NumLit 3  <NUM>
+    |   `-- then: Show
+    |       `-- TextLit "logic works"  <TEXT>
+    |-- DeclStmt NUM
+    |   `-- VarDecl day : NUM
+    |       `-- NumLit 3  <NUM>
+    |-- Switch
+    |   |-- selector: Var day  <NUM>
+    |   |-- Case 1
+    |   |   |-- Show
+    |   |   |   `-- TextLit "Monday"  <TEXT>
+    |   |   `-- Break(STOP)
+    |   |-- Case 2
+    |   |   |-- Show
+    |   |   |   `-- TextLit "Tuesday"  <TEXT>
+    |   |   `-- Break(STOP)
+    |   |-- Case 3
+    |   |   |-- Show
+    |   |   |   `-- TextLit "Wednesday"  <TEXT>
+    |   |   `-- Break(STOP)
+    |   `-- Case OTHERWISE
+    |       `-- Show
+    |           `-- TextLit "Another day"  <TEXT>
+    |-- DeclStmt LETTER
+    |   `-- VarDecl g : LETTER
+    |       `-- LetterLit 'B'  <LETTER>
+    |-- Switch
+    |   |-- selector: Var g  <LETTER>
+    |   |-- Case 'A'
+    |   |   |-- Show
+    |   |   |   `-- TextLit "Excellent"  <TEXT>
+    |   |   `-- Break(STOP)
+    |   |-- Case 'B'
+    |   |   |-- Show
+    |   |   |   `-- TextLit "Good"  <TEXT>
+    |   |   `-- Break(STOP)
+    |   `-- Case OTHERWISE
+    |       `-- Show
+    |           `-- TextLit "Keep trying"  <TEXT>
+    |-- DeclStmt NUM
+    |   `-- VarDecl sum : NUM
+    |       `-- NumLit 0  <NUM>
+    |-- For
+    |   |-- init: DeclStmt NUM
+    |   |   `-- VarDecl i : NUM
+    |   |       `-- NumLit 1  <NUM>
+    |   |-- cond: BinOp '<='  <FLAG>
+    |   |   |-- Var i  <NUM>
+    |   |   `-- NumLit 5  <NUM>
+    |   |-- update: Assign '='
+    |   |   |-- target: Var i  <NUM>
+    |   |   `-- value: BinOp '+'  <NUM>
+    |   |       |-- Var i  <NUM>
+    |   |       `-- NumLit 1  <NUM>
+    |   `-- body: Block
+    |       `-- Assign '='
+    |           |-- target: Var sum  <NUM>
+    |           `-- value: BinOp '+'  <NUM>
+    |               |-- Var sum  <NUM>
+    |               `-- Var i  <NUM>
+    |-- Show
+    |   |-- TextLit "FOR   sum 1..5 = "  <TEXT>
+    |   `-- Var sum  <NUM>
+    |-- DeclStmt NUM
+    |   `-- VarDecl n : NUM
+    |       `-- NumLit 1  <NUM>
+    |-- While
+    |   |-- cond: BinOp '<'  <FLAG>
+    |   |   |-- Var n  <NUM>
+    |   |   `-- NumLit 100  <NUM>
+    |   `-- body: Block
+    |       `-- Assign '='
+    |           |-- target: Var n  <NUM>
+    |           `-- value: BinOp '*'  <NUM>
+    |               |-- Var n  <NUM>
+    |               `-- NumLit 2  <NUM>
+    |-- Show
+    |   |-- TextLit "WHILE first power of 2 >= 100 = "  <TEXT>
+    |   `-- Var n  <NUM>
+    |-- DeclStmt NUM
+    |   `-- VarDecl k : NUM
+    |       `-- NumLit 0  <NUM>
+    |-- DoWhile
+    |   |-- body: Block
+    |   |   |-- Assign '='
+    |   |   |   |-- target: Var k  <NUM>
+    |   |   |   `-- value: BinOp '+'  <NUM>
+    |   |   |       |-- Var k  <NUM>
+    |   |   |       `-- NumLit 1  <NUM>
+    |   |   |-- If
+    |   |   |   |-- cond: BinOp '=='  <FLAG>
+    |   |   |   |   |-- Var k  <NUM>
+    |   |   |   |   `-- NumLit 2  <NUM>
+    |   |   |   `-- then: Continue(SKIP)
+    |   |   `-- CallStmt
+    |   |       `-- Call bump  <VOID>
+    |   `-- cond: BinOp '<'  <FLAG>
+    |       |-- Var k  <NUM>
+    |       `-- NumLit 5  <NUM>
+    |-- Show
+    |   |-- TextLit "DO-WHILE counter = "  <TEXT>
+    |   `-- Var counter  <NUM>
+    |-- DeclStmt NUM
+    |   `-- VarDecl scores : NUM[6]
+    |-- For
+    |   |-- init: DeclStmt NUM
+    |   |   `-- VarDecl j : NUM
+    |   |       `-- NumLit 0  <NUM>
+    |   |-- cond: BinOp '<'  <FLAG>
+    |   |   |-- Var j  <NUM>
+    |   |   `-- NumLit 6  <NUM>
+    |   |-- update: Assign '='
+    |   |   |-- target: Var j  <NUM>
+    |   |   `-- value: BinOp '+'  <NUM>
+    |   |       |-- Var j  <NUM>
+    |   |       `-- NumLit 1  <NUM>
+    |   `-- body: Block
+    |       `-- Assign '='
+    |           |-- target: ArrayElem scores  <NUM>
+    |           |   `-- index: Var j  <NUM>
+    |           `-- value: Cast to NUM
+    |               `-- BinOp '+'  <REAL>
+    |                   |-- Cast (implicit) to REAL
+    |                   |   `-- BinOp '*'  <NUM>
+    |                   |       |-- Var j  <NUM>
+    |                   |       `-- Var j  <NUM>
+    |                   `-- BinOp '*'  <REAL>
+    |                       |-- Var PI  <REAL>
+    |                       `-- Cast (implicit) to REAL
+    |                           `-- NumLit 0  <NUM>
+    |-- Show
+    |   |-- TextLit "scores[5] = "  <TEXT>
+    |   |-- ArrayElem scores  <NUM>
+    |   |   `-- index: NumLit 5  <NUM>
+    |   |-- TextLit ", sum(primes) = "  <TEXT>
+    |   `-- Call sumArray  <NUM>
+    |       |-- Var primes  <NUM[5]>
+    |       `-- NumLit 5  <NUM>
+    |-- Show
+    |   |-- TextLit "square(7) = "  <TEXT>
+    |   |-- Call square -> square.NUM  <NUM>
+    |   |   `-- NumLit 7  <NUM>
+    |   |-- TextLit ", square(1.5) = "  <TEXT>
+    |   `-- Call square -> square.REAL  <REAL>
+    |       `-- RealLit 1.5  <REAL>
+    |-- Show
+    |   |-- TextLit "factorial(6) = "  <TEXT>
+    |   `-- Call factorial  <NUM>
+    |       `-- NumLit 6  <NUM>
+    |-- Show
+    |   |-- TextLit "grade(77) = "  <TEXT>
+    |   `-- Call grade  <TEXT>
+    |       `-- NumLit 77  <NUM>
+    |-- Show
+    |   |-- TextLit "poly(5, 2) = "  <TEXT>
+    |   |-- Call poly  <NUM>
+    |   |   |-- NumLit 5  <NUM>
+    |   |   `-- NumLit 2  <NUM>
+    |   |-- TextLit ", classify(4, 3) = "  <TEXT>
+    |   |-- Call classify  <NUM>
+    |   |   |-- NumLit 4  <NUM>
+    |   |   `-- NumLit 3  <NUM>
+    |   |-- TextLit ", loopWork(5, 2) = "  <TEXT>
+    |   `-- Call loopWork  <NUM>
+    |       |-- NumLit 5  <NUM>
+    |       `-- NumLit 2  <NUM>
+    |-- DeclStmt TEXT
+    |   `-- VarDecl line : TEXT
+    |       `-- TextLit ""  <TEXT>
+    |-- For
+    |   |-- init: DeclStmt NUM
+    |   |   `-- VarDecl p : NUM
+    |   |       `-- NumLit 0  <NUM>
+    |   |-- cond: BinOp '<'  <FLAG>
+    |   |   |-- Var p  <NUM>
+    |   |   `-- NumLit 5  <NUM>
+    |   |-- update: Assign '='
+    |   |   |-- target: Var p  <NUM>
+    |   |   `-- value: BinOp '+'  <NUM>
+    |   |       |-- Var p  <NUM>
+    |   |       `-- NumLit 1  <NUM>
+    |   `-- body: Block
+    |       `-- Assign '='
+    |           |-- target: Var line  <TEXT>
+    |           `-- value: BinOp '+'  <TEXT>
+    |               |-- BinOp '+'  <TEXT>
+    |               |   |-- Var line  <TEXT>
+    |               |   `-- Cast (implicit) to TEXT
+    |               |       `-- ArrayElem primes  <NUM>
+    |               |           `-- index: Var p  <NUM>
+    |               `-- TextLit " "  <TEXT>
+    |-- Show
+    |   |-- TextLit "primes: "  <TEXT>
+    |   `-- Var line  <TEXT>
+    `-- Show
+        |-- TextLit "area of circle r=2: "  <TEXT>
+        `-- BinOp '*'  <REAL>
+            |-- Var PI  <REAL>
+            `-- Call square -> square.REAL  <REAL>
+                `-- RealLit 2.0  <REAL>
+
+--- 4.2 Symbol table --------------------------------------------------------
++----+-----------+-----------+--------------------------+--------------------+-------+------+--------+-------+-------------+
+| #  | name      | kind      | type                     | scope              | level | line | offset | width | IR name     |
++----+-----------+-----------+--------------------------+--------------------+-------+------+--------+-------+-------------+
+| 1  | square    | function  | NUM square(NUM)          | global             | 0     | 12   | -      | -     | square.NUM  |
+| 2  | square    | function  | REAL square(REAL)        | global             | 0     | 16   | -      | -     | square.REAL |
+| 3  | factorial | function  | NUM factorial(NUM)       | global             | 0     | 20   | -      | -     | factorial   |
+| 4  | sumArray  | function  | NUM sumArray(NUM[], NUM) | global             | 0     | 25   | -      | -     | sumArray    |
+| 5  | bump      | function  | VOID bump()              | global             | 0     | 33   | -      | -     | bump        |
+| 6  | poly      | function  | NUM poly(NUM, NUM)       | global             | 0     | 38   | -      | -     | poly        |
+| 7  | classify  | function  | NUM classify(NUM, NUM)   | global             | 0     | 45   | -      | -     | classify    |
+| 8  | loopWork  | function  | NUM loopWork(NUM, NUM)   | global             | 0     | 52   | -      | -     | loopWork    |
+| 9  | grade     | function  | TEXT grade(NUM)          | global             | 0     | 62   | -      | -     | grade       |
+| 10 | MAIN      | function  | VOID MAIN()              | global             | 0     | 69   | -      | -     | main        |
+| 11 | counter   | variable  | NUM                      | global             | 0     | 7    | 0      | 4     | counter     |
+| 12 | PI        | variable  | REAL                     | global             | 0     | 8    | 4      | 8     | PI          |
+| 13 | primes    | array     | NUM[5]                   | global             | 0     | 9    | 12     | 20    | primes      |
+| 14 | x         | parameter | NUM                      | function square    | 1     | 12   | 0      | 4     | x           |
+| 15 | x         | parameter | REAL                     | function square    | 1     | 16   | 0      | 8     | x           |
+| 16 | n         | parameter | NUM                      | function factorial | 1     | 20   | 0      | 4     | n           |
+| 17 | arr       | parameter | NUM[] (ref)              | function sumArray  | 1     | 25   | 0      | 8     | arr         |
+| 18 | size      | parameter | NUM                      | function sumArray  | 1     | 25   | 8      | 4     | size        |
+| 19 | total     | variable  | NUM                      | function sumArray  | 1     | 26   | 12     | 4     | total       |
+| 20 | i         | variable  | NUM                      | for@line 27        | 2     | 27   | 16     | 4     | i           |
+| 21 | x         | parameter | NUM                      | function poly      | 1     | 38   | 0      | 4     | x           |
+| 22 | y         | parameter | NUM                      | function poly      | 1     | 38   | 4      | 4     | y           |
+| 23 | p         | variable  | NUM                      | function poly      | 1     | 39   | 8      | 4     | p           |
+| 24 | q         | variable  | NUM                      | function poly      | 1     | 40   | 12     | 4     | q           |
+| 25 | copy      | variable  | NUM                      | function poly      | 1     | 41   | 16     | 4     | copy        |
+| 26 | a         | parameter | NUM                      | function classify  | 1     | 45   | 0      | 4     | a           |
+| 27 | b         | parameter | NUM                      | function classify  | 1     | 45   | 4      | 4     | b           |
+| 28 | r         | variable  | NUM                      | function classify  | 1     | 46   | 8      | 4     | r           |
+| 29 | n         | parameter | NUM                      | function loopWork  | 1     | 52   | 0      | 4     | n           |
+| 30 | k         | parameter | NUM                      | function loopWork  | 1     | 52   | 4      | 4     | k           |
+| 31 | s         | variable  | NUM                      | function loopWork  | 1     | 53   | 8      | 4     | s           |
+| 32 | data      | array     | NUM[10]                  | function loopWork  | 1     | 54   | 12     | 40    | data        |
+| 33 | i         | variable  | NUM                      | for@line 55        | 2     | 55   | 52     | 4     | i           |
+| 34 | marks     | parameter | NUM                      | function grade     | 1     | 62   | 0      | 4     | marks       |
+| 35 | age       | variable  | NUM                      | function MAIN      | 1     | 71   | 0      | 4     | age         |
+| 36 | height    | variable  | REAL                     | function MAIN      | 1     | 72   | 4      | 8     | height      |
+| 37 | initial   | variable  | LETTER                   | function MAIN      | 1     | 73   | 12     | 1     | initial     |
+| 38 | name      | variable  | TEXT                     | function MAIN      | 1     | 74   | 13     | 8     | name        |
+| 39 | active    | variable  | FLAG                     | function MAIN      | 1     | 75   | 21     | 1     | active      |
+| 40 | a         | variable  | NUM                      | function MAIN      | 1     | 81   | 22     | 4     | a           |
+| 41 | b         | variable  | NUM                      | function MAIN      | 1     | 81   | 26     | 4     | b           |
+| 42 | c         | variable  | NUM                      | function MAIN      | 1     | 82   | 30     | 4     | c           |
+| 43 | d         | variable  | NUM                      | function MAIN      | 1     | 83   | 34     | 4     | d           |
+| 44 | e         | variable  | NUM                      | function MAIN      | 1     | 84   | 38     | 4     | e           |
+| 45 | avg       | variable  | REAL                     | function MAIN      | 1     | 85   | 42     | 8     | avg         |
+| 46 | unused    | variable  | NUM                      | function MAIN      | 1     | 86   | 50     | 4     | unused      |
+| 47 | day       | variable  | NUM                      | function MAIN      | 1     | 105  | 54     | 4     | day         |
+| 48 | g         | variable  | LETTER                   | function MAIN      | 1     | 113  | 58     | 1     | g           |
+| 49 | sum       | variable  | NUM                      | function MAIN      | 1     | 121  | 59     | 4     | sum         |
+| 50 | i         | variable  | NUM                      | for@line 122       | 2     | 122  | 63     | 4     | i           |
+| 51 | n         | variable  | NUM                      | function MAIN      | 1     | 127  | 67     | 4     | n           |
+| 52 | k         | variable  | NUM                      | function MAIN      | 1     | 133  | 71     | 4     | k           |
+| 53 | scores    | array     | NUM[6]                   | function MAIN      | 1     | 142  | 75     | 24    | scores      |
+| 54 | j         | variable  | NUM                      | for@line 143       | 2     | 143  | 99     | 4     | j           |
+| 55 | line      | variable  | TEXT                     | function MAIN      | 1     | 155  | 103    | 8     | line        |
+| 56 | p         | variable  | NUM                      | for@line 156       | 2     | 156  | 111    | 4     | p           |
++----+-----------+-----------+--------------------------+--------------------+-------+------+--------+-------+-------------+
+  offset = position in the activation record (locals/params/temps) or in the global data area.
+  IR name = unique name used in three-address code (shadowed names get a suffix, overloaded
+  functions are mangled with their parameter types).
+
+  Scope management (a stack of hash tables; entering a block pushes, leaving pops):
+    enter scope 0 (global)  at line 4
+      enter scope 1 (function square)  at line 12
+      exit  scope 1 (function square)  removes { x }
+      enter scope 1 (function square)  at line 16
+      exit  scope 1 (function square)  removes { x }
+      enter scope 1 (function factorial)  at line 20
+      exit  scope 1 (function factorial)  removes { n }
+      enter scope 1 (function sumArray)  at line 25
+        enter scope 2 (for@line 27)  at line 27
+          enter scope 3 (block@line 27)  at line 27
+          exit  scope 3 (block@line 27)  removes {  }
+        exit  scope 2 (for@line 27)  removes { i }
+      exit  scope 1 (function sumArray)  removes { total, size, arr }
+      enter scope 1 (function bump)  at line 33
+      exit  scope 1 (function bump)  removes {  }
+      enter scope 1 (function poly)  at line 38
+      exit  scope 1 (function poly)  removes { copy, q, p, y, x }
+      enter scope 1 (function classify)  at line 45
+      exit  scope 1 (function classify)  removes { r, b, a }
+      enter scope 1 (function loopWork)  at line 52
+        enter scope 2 (for@line 55)  at line 55
+          enter scope 3 (block@line 55)  at line 55
+          exit  scope 3 (block@line 55)  removes {  }
+        exit  scope 2 (for@line 55)  removes { i }
+      exit  scope 1 (function loopWork)  removes { data, s, k, n }
+      enter scope 1 (function grade)  at line 62
+      exit  scope 1 (function grade)  removes { marks }
+      enter scope 1 (function MAIN)  at line 69
+        enter scope 2 (block@line 90)  at line 90
+        exit  scope 2 (block@line 90)  removes {  }
+        enter scope 2 (block@line 92)  at line 92
+        exit  scope 2 (block@line 92)  removes {  }
+        enter scope 2 (block@line 97)  at line 97
+        exit  scope 2 (block@line 97)  removes {  }
+        enter scope 2 (option@line 107)  at line 107
+        exit  scope 2 (option@line 107)  removes {  }
+        enter scope 2 (option@line 108)  at line 108
+        exit  scope 2 (option@line 108)  removes {  }
+        enter scope 2 (option@line 109)  at line 109
+        exit  scope 2 (option@line 109)  removes {  }
+        enter scope 2 (option@line 110)  at line 110
+        exit  scope 2 (option@line 110)  removes {  }
+        enter scope 2 (option@line 115)  at line 115
+        exit  scope 2 (option@line 115)  removes {  }
+        enter scope 2 (option@line 116)  at line 116
+        exit  scope 2 (option@line 116)  removes {  }
+        enter scope 2 (option@line 117)  at line 117
+        exit  scope 2 (option@line 117)  removes {  }
+        enter scope 2 (for@line 122)  at line 122
+          enter scope 3 (block@line 122)  at line 122
+          exit  scope 3 (block@line 122)  removes {  }
+        exit  scope 2 (for@line 122)  removes { i }
+        enter scope 2 (block@line 128)  at line 128
+        exit  scope 2 (block@line 128)  removes {  }
+        enter scope 2 (block@line 134)  at line 134
+        exit  scope 2 (block@line 134)  removes {  }
+        enter scope 2 (for@line 143)  at line 143
+          enter scope 3 (block@line 143)  at line 143
+          exit  scope 3 (block@line 143)  removes {  }
+        exit  scope 2 (for@line 143)  removes { j }
+        enter scope 2 (for@line 156)  at line 156
+          enter scope 3 (block@line 156)  at line 156
+          exit  scope 3 (block@line 156)  removes {  }
+        exit  scope 2 (for@line 156)  removes { p }
+      exit  scope 1 (function MAIN)  removes { scores, sum, g, day, height, age, a, line, k, n, d, initial, avg, active, name, unused, b, c, e }
+    exit  scope 0 (global)  removes { primes, PI, counter }
+
+  Activation record sizes: bump=0B  classify=12B  factorial=4B  grade=4B  loopWork=56B  main=115B  poly=20B  square.NUM=4B  square.REAL=8B  sumArray=20B   global area=32B
+
+--- 4.3 Type checking, type equivalence and type conversion -----------------
+  Type equivalence: NAME equivalence for scalar types (NUM is only equivalent to NUM);
+  STRUCTURAL equivalence for arrays (same element type, and same size when both sizes are known).
+  Widening conversions inserted automatically: LETTER->NUM, NUM->REAL, LETTER->REAL, LETTER->TEXT,
+  and any value -> TEXT in a concatenation.  Narrowing requires an explicit conversion NUM(...), etc.
+
+  Type rules applied (sample):
+    line 13: arithmetic on NUM, NUM -> NUM
+    line 17: arithmetic on REAL, REAL -> REAL
+    line 21: relational on NUM, NUM -> FLAG
+    line 22: arithmetic on NUM, NUM -> NUM
+    line 22: arithmetic on NUM, NUM -> NUM
+    line 27: relational on NUM, NUM -> FLAG
+    line 27: 'i += e' rewritten as 'i = i + e'
+    line 27: arithmetic on NUM, NUM -> NUM
+    line 28: 'total += e' rewritten as 'total = total + e'
+    line 28: arithmetic on NUM, NUM -> NUM
+    line 34: arithmetic on NUM, NUM -> NUM
+    line 39: arithmetic on NUM, NUM -> NUM
+    line 39: arithmetic on NUM, NUM -> NUM
+    line 39: arithmetic on NUM, NUM -> NUM
+    line 39: arithmetic on NUM, NUM -> NUM
+    line 39: arithmetic on NUM, NUM -> NUM
+    line 39: arithmetic on NUM, NUM -> NUM
+    line 39: arithmetic on NUM, NUM -> NUM
+    line 40: arithmetic on NUM, NUM -> NUM
+    line 40: arithmetic on NUM, NUM -> NUM
+    line 42: arithmetic on NUM, NUM -> NUM
+    line 47: relational on NUM, NUM -> FLAG
+    line 47: arithmetic on NUM, NUM -> NUM
+    line 47: arithmetic on NUM, NUM -> NUM
+    line 48: arithmetic on NUM, NUM -> NUM
+    line 48: arithmetic on NUM, NUM -> NUM
+    line 49: arithmetic on NUM, NUM -> NUM
+    line 49: arithmetic on NUM, NUM -> NUM
+    line 55: relational on NUM, NUM -> FLAG
+    line 55: 'i += e' rewritten as 'i = i + e'
+    line 55: arithmetic on NUM, NUM -> NUM
+    line 56: arithmetic on NUM, NUM -> NUM
+    line 56: arithmetic on NUM, NUM -> NUM
+    line 57: arithmetic on NUM, NUM -> NUM
+    line 63: relational on NUM, NUM -> FLAG
+    line 64: relational on NUM, NUM -> FLAG
+    line 65: relational on NUM, NUM -> FLAG
+    line 82: arithmetic on NUM, NUM -> NUM
+    line 82: arithmetic on NUM, NUM -> NUM
+    line 83: arithmetic on NUM, NUM -> NUM
+    ...
+
+  Implicit conversions inserted into the AST (4):
+    line 85: implicit NUM -> REAL  on  BinOp '+'
+    line 144: implicit NUM -> REAL  on  NumLit 0
+    line 144: implicit NUM -> REAL  on  BinOp '*'
+    line 157: implicit NUM -> TEXT  on  ArrayElem primes
+
+--- 4.4 Functions: overloading, argument and return checks ------------------
+  overloaded function square(NUM)  mangled as 'square.NUM'
+  overloaded function square(REAL)  mangled as 'square.REAL'
+  line 149: call square(NUM) resolved to square(NUM) (conversion cost 0)
+  line 149: call square(REAL) resolved to square(REAL) (conversion cost 0)
+  line 160: call square(REAL) resolved to square(REAL) (conversion cost 0)
+  Overload resolution: candidates with the right number of arguments are ranked by total
+  conversion cost (exact = 0, each widening step = 1); the unique cheapest one is chosen,
+  a tie is reported as an ambiguous call.  This is ad-hoc polymorphism; '+' is likewise
+  overloaded for NUM, REAL and TEXT (concatenation).
+  Checks: argument count, argument types, array arguments must match array parameters,
+  GIVE value type vs declared return type, VOID functions cannot return a value or be used
+  in expressions, non-VOID functions must GIVE a value on every path.
+
+--- 4.5 Syntax-directed definitions and translation schemes -----------------
+  (a) S-attributed SDD for expressions  (all attributes synthesized: val, type, node)
+
++---------------+------------------------------------------------------------------------------------------------+
+| production    | semantic rules                                                                                 |
++---------------+------------------------------------------------------------------------------------------------+
+| E -> E1 + T   | E.type = max(E1.type, T.type);  E.val = E1.val + T.val;  E.node = mknode('+', E1.node, T.node) |
+| E -> E1 - T   | E.type = max(E1.type, T.type);  E.val = E1.val - T.val;  E.node = mknode('-', E1.node, T.node) |
+| E -> T        | E.type = T.type;  E.val = T.val;  E.node = T.node                                              |
+| T -> T1 * F   | T.type = max(T1.type, F.type);  T.val = T1.val * F.val;  T.node = mknode('*', T1.node, F.node) |
+| T -> T1 / F   | T.type = max(T1.type, F.type);  T.val = T1.val / F.val;  T.node = mknode('/', T1.node, F.node) |
+| T -> F        | T.type = F.type;  T.val = F.val;  T.node = F.node                                              |
+| F -> ( E )    | F.type = E.type;  F.val = E.val;  F.node = E.node                                              |
+| F -> num_lit  | F.type = NUM;   F.val = num_lit.lexval;  F.node = mkleaf(num, num_lit.lexval)                  |
+| F -> real_lit | F.type = REAL;  F.val = real_lit.lexval; F.node = mkleaf(num, real_lit.lexval)                 |
+| F -> id       | F.type = lookup(id.entry).type;  F.node = mkleaf(id, id.entry)                                 |
++---------------+------------------------------------------------------------------------------------------------+
+
+  (b) L-attributed SDD for declarations  (inherited attribute L.inh flows from the type to each name)
+
++----------------------------------------+----------------------------------------------+
+| production                             | semantic rules                               |
++----------------------------------------+----------------------------------------------+
+| D -> T L ;                             | L.inh = T.type                               |
+| T -> NUM | REAL | LETTER | TEXT | FLAG | T.type = NUM | REAL | LETTER | TEXT | FLAG   |
+| L -> L1 , V                            | L1.inh = L.inh;  V.inh = L.inh               |
+| L -> V                                 | V.inh = L.inh                                |
+| V -> id                                | addType(id.entry, V.inh)                     |
+| V -> id [ num_lit ]                    | addType(id.entry, array(num_lit.val, V.inh)) |
++----------------------------------------+----------------------------------------------+
+
+  (c) L-attributed SDD for expressions over the LL(1) grammar  (E' has inherited 'inh', synthesized 'syn')
+
++-------------------+----------------------------------------------+
+| production        | semantic rules                               |
++-------------------+----------------------------------------------+
+| E  -> T E'        | E'.inh = T.val;   E.val = E'.syn             |
+| E' -> + T E1'     | E1'.inh = E'.inh + T.val;   E'.syn = E1'.syn |
+| E' -> - T E1'     | E1'.inh = E'.inh - T.val;   E'.syn = E1'.syn |
+| E' -> eps         | E'.syn = E'.inh                              |
+| T  -> F T'        | T'.inh = F.val;   T.val = T'.syn             |
+| T' -> * F T1'     | T1'.inh = T'.inh * F.val;   T'.syn = T1'.syn |
+| T' -> / F T1'     | T1'.inh = T'.inh / F.val;   T'.syn = T1'.syn |
+| T' -> eps         | T'.syn = T'.inh                              |
+| F  -> ( E ) | num | F.val = E.val | num.lexval                   |
++-------------------+----------------------------------------------+
+
+  (d) Syntax-directed translation scheme (SDT) used by the TAC generator  (actions embedded in productions)
+
+    S -> IF ( B ) S1                { B.true = newlabel(); B.false = S.next; S1.next = S.next }
+                                     code = B.code || label(B.true) || S1.code
+    S -> IF ( B ) S1 ELSE S2        { B.false = newlabel(); S.next = newlabel() }
+                                     code = B.code || S1.code || goto S.next || label(B.false) || S2.code
+    S -> WHILE ( B ) S1             { begin = newlabel(); B.false = S.next; S1.next = begin }
+                                     code = label(begin) || B.code || S1.code || goto begin
+    S -> DO S1 WHILE ( B ) ;        { B.true = begin; B.false = S.next }
+    S -> FOR ( I ; B ; U ) S1       { test = newlabel(); cont = newlabel(); B.false = S.next }
+                                     code = I.code || label(test) || B.code || S1.code || label(cont) || U.code || goto test
+    S -> CHOOSE ( E ) { cases }     { t = E.addr; for each OPTION c: emit('if t == c goto Lc') ; emit('goto Ldefault') }
+    B -> B1 AND B2                  { B1.true = newlabel(); B1.false = B.false; B2.true = B.true; B2.false = B.false }
+    B -> B1 OR B2                   { B1.true = B.true; B1.false = newlabel(); B2.true = B.true; B2.false = B.false }
+    B -> NOT B1                     { B1.true = B.false; B1.false = B.true }
+    B -> E1 relop E2                { emit('if' E1.addr relop E2.addr 'goto' B.true); emit('goto' B.false) }
+    E -> E1 + E2                    { E.addr = newtemp(); emit(E.addr '=' E1.addr '+' E2.addr) }
+    E -> id [ E1 ]                  { t = newtemp(); emit(t '=' E1.addr '*' width); E.addr = newtemp(); emit(E.addr '=' id '[' t ']') }
+
+--- 4.6 S-attributed definition - bottom-up attribute evaluation ------------
+    Expression (line 22):  n * factorial(n - 1)
+    attributes evaluated bottom-up (post-order), each node only after its children:
+      n1:   F -> id (n)                       type = NUM,  node = mkleaf(n1)
+      n2:   F -> factorial(n - 1)             type = NUM,  node = mkleaf(n2)
+      n3:   E -> E1 * E2                      type = NUM,  val = ? (depends on variables),  node = mknode('*', n1, n2)
+    => result: type NUM, AST root n3
+
+    Expression (line 39):  (x + y) * (x + y) - (x - y) * (x - y)
+    attributes evaluated bottom-up (post-order), each node only after its children:
+      n1:   F -> id (x)                       type = NUM,  node = mkleaf(n1)
+      n2:   F -> id (y)                       type = NUM,  node = mkleaf(n2)
+      n3:   E -> E1 + E2                      type = NUM,  val = ? (depends on variables),  node = mknode('+', n1, n2)
+      n4:   F -> id (x)                       type = NUM,  node = mkleaf(n4)
+      n5:   F -> id (y)                       type = NUM,  node = mkleaf(n5)
+      n6:   E -> E1 + E2                      type = NUM,  val = ? (depends on variables),  node = mknode('+', n4, n5)
+      n7:   E -> E1 * E2                      type = NUM,  val = ? (depends on variables),  node = mknode('*', n3, n6)
+      n8:   F -> id (x)                       type = NUM,  node = mkleaf(n8)
+      n9:   F -> id (y)                       type = NUM,  node = mkleaf(n9)
+      n10:  E -> E1 - E2                      type = NUM,  val = ? (depends on variables),  node = mknode('-', n8, n9)
+      n11:  F -> id (x)                       type = NUM,  node = mkleaf(n11)
+      n12:  F -> id (y)                       type = NUM,  node = mkleaf(n12)
+      n13:  E -> E1 - E2                      type = NUM,  val = ? (depends on variables),  node = mknode('-', n11, n12)
+      n14:  E -> E1 * E2                      type = NUM,  val = ? (depends on variables),  node = mknode('*', n10, n13)
+      n15:  E -> E1 - E2                      type = NUM,  val = ? (depends on variables),  node = mknode('-', n7, n14)
+    => result: type NUM, AST root n15
+
+    Expression (line 40):  (x + y) * 2
+    attributes evaluated bottom-up (post-order), each node only after its children:
+      n1:   F -> id (x)                       type = NUM,  node = mkleaf(n1)
+      n2:   F -> id (y)                       type = NUM,  node = mkleaf(n2)
+      n3:   E -> E1 + E2                      type = NUM,  val = ? (depends on variables),  node = mknode('+', n1, n2)
+      n4:   F -> literal 2                    type = NUM,  val = 2,  node = mkleaf(n4)
+      n5:   E -> E1 * E2                      type = NUM,  val = ? (depends on variables),  node = mknode('*', n3, n4)
+    => result: type NUM, AST root n5
+
+  (The same S-attributed scheme executed during LR parsing is shown in 3b_lr_parsing.txt, 3.13.)
+
+--- 4.7 L-attributed definitions - inherited attributes ---------------------
+    (1) Declarations - the type is passed DOWN the declarator list as an inherited attribute
+        (recorded by the recursive-descent parser while parsing):
+      line 7: D -> T L ;   T.type = NUM   =>  L.inh = T.type = NUM
+                 id = counter   addType(counter, NUM)
+      line 8: D -> T L ;   T.type = REAL   =>  L.inh = T.type = REAL
+                 id = PI   addType(PI, REAL)
+      line 9: D -> T L ;   T.type = NUM   =>  L.inh = T.type = NUM
+                 id = primes   addType(primes, array(5, NUM))
+      line 26: D -> T L ;   T.type = NUM   =>  L.inh = T.type = NUM
+                 id = total   addType(total, NUM)
+      line 27: D -> T L ;   T.type = NUM   =>  L.inh = T.type = NUM
+                 id = i   addType(i, NUM)
+      line 39: D -> T L ;   T.type = NUM   =>  L.inh = T.type = NUM
+                 id = p   addType(p, NUM)
+      line 40: D -> T L ;   T.type = NUM   =>  L.inh = T.type = NUM
+                 id = q   addType(q, NUM)
+      line 41: D -> T L ;   T.type = NUM   =>  L.inh = T.type = NUM
+                 id = copy   addType(copy, NUM)
+      line 46: D -> T L ;   T.type = NUM   =>  L.inh = T.type = NUM
+                 id = r   addType(r, NUM)
+      line 53: D -> T L ;   T.type = NUM   =>  L.inh = T.type = NUM
+                 id = s   addType(s, NUM)
+      line 54: D -> T L ;   T.type = NUM   =>  L.inh = T.type = NUM
+                 id = data   addType(data, array(10, NUM))
+      line 55: D -> T L ;   T.type = NUM   =>  L.inh = T.type = NUM
+                 id = i   addType(i, NUM)
+      line 71: D -> T L ;   T.type = NUM   =>  L.inh = T.type = NUM
+                 id = age   addType(age, NUM)
+      line 72: D -> T L ;   T.type = REAL   =>  L.inh = T.type = REAL
+                 id = height   addType(height, REAL)
+      line 73: D -> T L ;   T.type = LETTER   =>  L.inh = T.type = LETTER
+                 id = initial   addType(initial, LETTER)
+      line 74: D -> T L ;   T.type = TEXT   =>  L.inh = T.type = TEXT
+                 id = name   addType(name, TEXT)
+      line 75: D -> T L ;   T.type = FLAG   =>  L.inh = T.type = FLAG
+                 id = active   addType(active, FLAG)
+      line 81: D -> T L ;   T.type = NUM   =>  L.inh = T.type = NUM
+                 id = a   addType(a, NUM)
+                 L -> L1 , id   L1.inh = L.inh = NUM
+                 id = b   addType(b, NUM)
+      line 82: D -> T L ;   T.type = NUM   =>  L.inh = T.type = NUM
+                 id = c   addType(c, NUM)
+        ...
+
+    (2) Expression evaluated with the L-attributed SDD (c) over the LL(1) grammar
+        input: 4 * 8 - 2
+
+      F  -> num       F.val = num.lexval = 4
+      T  -> F T'      T'.inh = F.val = 4
+        F  -> num       F.val = num.lexval = 8
+        T' -> * F T1'    T1'.inh = T'.inh * F.val = 4 * 8 = 32
+          T' -> eps       T'.syn = T'.inh = 32
+                        T'.syn = T1'.syn = 32
+                      T.val = T'.syn = 32
+      E  -> T E'      E'.inh = T.val = 32
+        F  -> num       F.val = num.lexval = 2
+        T  -> F T'      T'.inh = F.val = 2
+          T' -> eps       T'.syn = T'.inh = 2
+                        T.val = T'.syn = 2
+        E' -> - T E1'    E1'.inh = E'.inh - T.val = 32 - 2 = 30
+          E' -> eps       E'.syn = E'.inh = 30
+                        E'.syn = E1'.syn = 30
+                      E.val = E'.syn = 30
+
+        result: 30   (inherited attributes flow left-to-right, so the SDD is L-attributed)
+
+--- 4.8 DAG construction for expressions ------------------------------------
+    Expression (line 39):  (x + y) * (x + y) - (x - y) * (x - y)
+        create n1 = leaf x
+        create n2 = leaf y
+        create n3 = [+]  n1, n2
+        reuse  n1   (leaf x already exists)
+        reuse  n2   (leaf y already exists)
+        reuse  n3   ([+]  n1, n2 already exists - common sub-expression, computed only once)
+        create n4 = [*]  n3, n3
+        reuse  n1   (leaf x already exists)
+        reuse  n2   (leaf y already exists)
+        create n5 = [-]  n1, n2
+        reuse  n1   (leaf x already exists)
+        reuse  n2   (leaf y already exists)
+        reuse  n5   ([-]  n1, n2 already exists - common sub-expression, computed only once)
+        create n6 = [*]  n5, n5
+        create n7 = [-]  n4, n6
+        AST nodes: 15   DAG nodes: 7   (shared nodes save 8)
+
+    Expression (line 83):  (a + b) * (a + b)
+        create n1 = leaf a
+        create n2 = leaf b
+        create n3 = [+]  n1, n2
+        reuse  n1   (leaf a already exists)
+        reuse  n2   (leaf b already exists)
+        reuse  n3   ([+]  n1, n2 already exists - common sub-expression, computed only once)
+        create n4 = [*]  n3, n3
+        AST nodes: 7   DAG nodes: 4   (shared nodes save 3)
+
+    Expression (line 22):  n * factorial(n - 1)
+        create n1 = leaf n
+        create n2 = leaf factorial(n - 1)
+        create n3 = [*]  n1, n2
+        AST nodes: 3   DAG nodes: 3
+
+
+--- 4.9 Semantic errors and warnings ----------------------------------------
+  [semantic warning] line 86, col 13: variable 'unused' is declared but never used
+  Detected errors include: undeclared / redeclared identifiers, type mismatches, invalid operands,
+  non-FLAG conditions, wrong argument count/types, ambiguous overloads, bad GIVE, STOP/SKIP outside
+  loops, CHOOSE label type/duplicate errors, indexing a non-array, constant index out of bounds,
+  whole-array assignment, VOID values in expressions.  Warnings: unused variables, shadowing,
+  unreachable statements, constant division by zero.

@@ -1,0 +1,221 @@
+==============================================================================
+  PHASE 4 : SYNTAX-DIRECTED TRANSLATION AND SEMANTIC ANALYSIS
+==============================================================================
+
+--- 4.1 Abstract syntax tree (decorated with types; Graphviz version in ast.dot) --
+Program RunErrors
+FuncDecl NUM get
+|-- param: Param NUM[] v (by ref)
+|-- param: Param NUM i
+`-- body: Block
+    `-- Return(GIVE)
+        `-- value: ArrayElem v  <NUM>
+            `-- index: Var i  <NUM>
+FuncDecl VOID MAIN
+`-- body: Block
+    |-- DeclStmt NUM
+    |   `-- VarDecl data : NUM[4]
+    |       |-- NumLit 10  <NUM>
+    |       |-- NumLit 20  <NUM>
+    |       |-- NumLit 30  <NUM>
+    |       `-- NumLit 40  <NUM>
+    |-- DeclStmt NUM
+    |   `-- VarDecl i : NUM
+    |       `-- NumLit 0  <NUM>
+    `-- While
+        |-- cond: BinOp '<='  <FLAG>
+        |   |-- Var i  <NUM>
+        |   `-- NumLit 4  <NUM>
+        `-- body: Block
+            |-- Show
+            |   |-- TextLit "data["  <TEXT>
+            |   |-- Var i  <NUM>
+            |   |-- TextLit "] = "  <TEXT>
+            |   `-- Call get  <NUM>
+            |       |-- Var data  <NUM[4]>
+            |       `-- Var i  <NUM>
+            `-- Assign '='
+                |-- target: Var i  <NUM>
+                `-- value: BinOp '+'  <NUM>
+                    |-- Var i  <NUM>
+                    `-- NumLit 1  <NUM>
+
+--- 4.2 Symbol table --------------------------------------------------------
++---+------+-----------+---------------------+---------------+-------+------+--------+-------+---------+
+| # | name | kind      | type                | scope         | level | line | offset | width | IR name |
++---+------+-----------+---------------------+---------------+-------+------+--------+-------+---------+
+| 1 | get  | function  | NUM get(NUM[], NUM) | global        | 0     | 3    | -      | -     | get     |
+| 2 | MAIN | function  | VOID MAIN()         | global        | 0     | 5    | -      | -     | main    |
+| 3 | v    | parameter | NUM[] (ref)         | function get  | 1     | 3    | 0      | 8     | v       |
+| 4 | i    | parameter | NUM                 | function get  | 1     | 3    | 8      | 4     | i       |
+| 5 | data | array     | NUM[4]              | function MAIN | 1     | 6    | 0      | 16    | data    |
+| 6 | i    | variable  | NUM                 | function MAIN | 1     | 7    | 16     | 4     | i       |
++---+------+-----------+---------------------+---------------+-------+------+--------+-------+---------+
+  offset = position in the activation record (locals/params/temps) or in the global data area.
+  IR name = unique name used in three-address code (shadowed names get a suffix, overloaded
+  functions are mangled with their parameter types).
+
+  Scope management (a stack of hash tables; entering a block pushes, leaving pops):
+    enter scope 0 (global)  at line 2
+      enter scope 1 (function get)  at line 3
+      exit  scope 1 (function get)  removes { i, v }
+      enter scope 1 (function MAIN)  at line 5
+        enter scope 2 (block@line 8)  at line 8
+        exit  scope 2 (block@line 8)  removes {  }
+      exit  scope 1 (function MAIN)  removes { i, data }
+    exit  scope 0 (global)  removes {  }
+
+  Activation record sizes: get=12B  main=20B   global area=0B
+
+--- 4.3 Type checking, type equivalence and type conversion -----------------
+  Type equivalence: NAME equivalence for scalar types (NUM is only equivalent to NUM);
+  STRUCTURAL equivalence for arrays (same element type, and same size when both sizes are known).
+  Widening conversions inserted automatically: LETTER->NUM, NUM->REAL, LETTER->REAL, LETTER->TEXT,
+  and any value -> TEXT in a concatenation.  Narrowing requires an explicit conversion NUM(...), etc.
+
+  Type rules applied (sample):
+    line 8: relational on NUM, NUM -> FLAG
+    line 10: 'i += e' rewritten as 'i = i + e'
+    line 10: arithmetic on NUM, NUM -> NUM
+
+  Implicit conversions inserted into the AST (0):
+
+--- 4.4 Functions: overloading, argument and return checks ------------------
+  (no overloaded functions in this program)
+  Overload resolution: candidates with the right number of arguments are ranked by total
+  conversion cost (exact = 0, each widening step = 1); the unique cheapest one is chosen,
+  a tie is reported as an ambiguous call.  This is ad-hoc polymorphism; '+' is likewise
+  overloaded for NUM, REAL and TEXT (concatenation).
+  Checks: argument count, argument types, array arguments must match array parameters,
+  GIVE value type vs declared return type, VOID functions cannot return a value or be used
+  in expressions, non-VOID functions must GIVE a value on every path.
+
+--- 4.5 Syntax-directed definitions and translation schemes -----------------
+  (a) S-attributed SDD for expressions  (all attributes synthesized: val, type, node)
+
++---------------+------------------------------------------------------------------------------------------------+
+| production    | semantic rules                                                                                 |
++---------------+------------------------------------------------------------------------------------------------+
+| E -> E1 + T   | E.type = max(E1.type, T.type);  E.val = E1.val + T.val;  E.node = mknode('+', E1.node, T.node) |
+| E -> E1 - T   | E.type = max(E1.type, T.type);  E.val = E1.val - T.val;  E.node = mknode('-', E1.node, T.node) |
+| E -> T        | E.type = T.type;  E.val = T.val;  E.node = T.node                                              |
+| T -> T1 * F   | T.type = max(T1.type, F.type);  T.val = T1.val * F.val;  T.node = mknode('*', T1.node, F.node) |
+| T -> T1 / F   | T.type = max(T1.type, F.type);  T.val = T1.val / F.val;  T.node = mknode('/', T1.node, F.node) |
+| T -> F        | T.type = F.type;  T.val = F.val;  T.node = F.node                                              |
+| F -> ( E )    | F.type = E.type;  F.val = E.val;  F.node = E.node                                              |
+| F -> num_lit  | F.type = NUM;   F.val = num_lit.lexval;  F.node = mkleaf(num, num_lit.lexval)                  |
+| F -> real_lit | F.type = REAL;  F.val = real_lit.lexval; F.node = mkleaf(num, real_lit.lexval)                 |
+| F -> id       | F.type = lookup(id.entry).type;  F.node = mkleaf(id, id.entry)                                 |
++---------------+------------------------------------------------------------------------------------------------+
+
+  (b) L-attributed SDD for declarations  (inherited attribute L.inh flows from the type to each name)
+
++----------------------------------------+----------------------------------------------+
+| production                             | semantic rules                               |
++----------------------------------------+----------------------------------------------+
+| D -> T L ;                             | L.inh = T.type                               |
+| T -> NUM | REAL | LETTER | TEXT | FLAG | T.type = NUM | REAL | LETTER | TEXT | FLAG   |
+| L -> L1 , V                            | L1.inh = L.inh;  V.inh = L.inh               |
+| L -> V                                 | V.inh = L.inh                                |
+| V -> id                                | addType(id.entry, V.inh)                     |
+| V -> id [ num_lit ]                    | addType(id.entry, array(num_lit.val, V.inh)) |
++----------------------------------------+----------------------------------------------+
+
+  (c) L-attributed SDD for expressions over the LL(1) grammar  (E' has inherited 'inh', synthesized 'syn')
+
++-------------------+----------------------------------------------+
+| production        | semantic rules                               |
++-------------------+----------------------------------------------+
+| E  -> T E'        | E'.inh = T.val;   E.val = E'.syn             |
+| E' -> + T E1'     | E1'.inh = E'.inh + T.val;   E'.syn = E1'.syn |
+| E' -> - T E1'     | E1'.inh = E'.inh - T.val;   E'.syn = E1'.syn |
+| E' -> eps         | E'.syn = E'.inh                              |
+| T  -> F T'        | T'.inh = F.val;   T.val = T'.syn             |
+| T' -> * F T1'     | T1'.inh = T'.inh * F.val;   T'.syn = T1'.syn |
+| T' -> / F T1'     | T1'.inh = T'.inh / F.val;   T'.syn = T1'.syn |
+| T' -> eps         | T'.syn = T'.inh                              |
+| F  -> ( E ) | num | F.val = E.val | num.lexval                   |
++-------------------+----------------------------------------------+
+
+  (d) Syntax-directed translation scheme (SDT) used by the TAC generator  (actions embedded in productions)
+
+    S -> IF ( B ) S1                { B.true = newlabel(); B.false = S.next; S1.next = S.next }
+                                     code = B.code || label(B.true) || S1.code
+    S -> IF ( B ) S1 ELSE S2        { B.false = newlabel(); S.next = newlabel() }
+                                     code = B.code || S1.code || goto S.next || label(B.false) || S2.code
+    S -> WHILE ( B ) S1             { begin = newlabel(); B.false = S.next; S1.next = begin }
+                                     code = label(begin) || B.code || S1.code || goto begin
+    S -> DO S1 WHILE ( B ) ;        { B.true = begin; B.false = S.next }
+    S -> FOR ( I ; B ; U ) S1       { test = newlabel(); cont = newlabel(); B.false = S.next }
+                                     code = I.code || label(test) || B.code || S1.code || label(cont) || U.code || goto test
+    S -> CHOOSE ( E ) { cases }     { t = E.addr; for each OPTION c: emit('if t == c goto Lc') ; emit('goto Ldefault') }
+    B -> B1 AND B2                  { B1.true = newlabel(); B1.false = B.false; B2.true = B.true; B2.false = B.false }
+    B -> B1 OR B2                   { B1.true = B.true; B1.false = newlabel(); B2.true = B.true; B2.false = B.false }
+    B -> NOT B1                     { B1.true = B.false; B1.false = B.true }
+    B -> E1 relop E2                { emit('if' E1.addr relop E2.addr 'goto' B.true); emit('goto' B.false) }
+    E -> E1 + E2                    { E.addr = newtemp(); emit(E.addr '=' E1.addr '+' E2.addr) }
+    E -> id [ E1 ]                  { t = newtemp(); emit(t '=' E1.addr '*' width); E.addr = newtemp(); emit(E.addr '=' id '[' t ']') }
+
+--- 4.6 S-attributed definition - bottom-up attribute evaluation ------------
+    Expression (line 10):  i + 1
+    attributes evaluated bottom-up (post-order), each node only after its children:
+      n1:   F -> id (i)                       type = NUM,  node = mkleaf(n1)
+      n2:   F -> literal 1                    type = NUM,  val = 1,  node = mkleaf(n2)
+      n3:   E -> E1 + E2                      type = NUM,  val = ? (depends on variables),  node = mknode('+', n1, n2)
+    => result: type NUM, AST root n3
+
+  (The same S-attributed scheme executed during LR parsing is shown in 3b_lr_parsing.txt, 3.13.)
+
+--- 4.7 L-attributed definitions - inherited attributes ---------------------
+    (1) Declarations - the type is passed DOWN the declarator list as an inherited attribute
+        (recorded by the recursive-descent parser while parsing):
+      line 6: D -> T L ;   T.type = NUM   =>  L.inh = T.type = NUM
+                 id = data   addType(data, array(4, NUM))
+      line 7: D -> T L ;   T.type = NUM   =>  L.inh = T.type = NUM
+                 id = i   addType(i, NUM)
+
+    (2) Expression evaluated with the L-attributed SDD (c) over the LL(1) grammar
+        input: (4 + 2) * 3 - 5
+
+        F  -> num       F.val = num.lexval = 4
+        T  -> F T'      T'.inh = F.val = 4
+          T' -> eps       T'.syn = T'.inh = 4
+                        T.val = T'.syn = 4
+        E  -> T E'      E'.inh = T.val = 4
+          F  -> num       F.val = num.lexval = 2
+          T  -> F T'      T'.inh = F.val = 2
+            T' -> eps       T'.syn = T'.inh = 2
+                          T.val = T'.syn = 2
+          E' -> + T E1'    E1'.inh = E'.inh + T.val = 4 + 2 = 6
+            E' -> eps       E'.syn = E'.inh = 6
+                          E'.syn = E1'.syn = 6
+                        E.val = E'.syn = 6
+      F  -> ( E )     F.val = E.val = 6
+      T  -> F T'      T'.inh = F.val = 6
+        F  -> num       F.val = num.lexval = 3
+        T' -> * F T1'    T1'.inh = T'.inh * F.val = 6 * 3 = 18
+          T' -> eps       T'.syn = T'.inh = 18
+                        T'.syn = T1'.syn = 18
+                      T.val = T'.syn = 18
+      E  -> T E'      E'.inh = T.val = 18
+        F  -> num       F.val = num.lexval = 5
+        T  -> F T'      T'.inh = F.val = 5
+          T' -> eps       T'.syn = T'.inh = 5
+                        T.val = T'.syn = 5
+        E' -> - T E1'    E1'.inh = E'.inh - T.val = 18 - 5 = 13
+          E' -> eps       E'.syn = E'.inh = 13
+                        E'.syn = E1'.syn = 13
+                      E.val = E'.syn = 13
+
+        result: 13   (inherited attributes flow left-to-right, so the SDD is L-attributed)
+
+--- 4.8 DAG construction for expressions ------------------------------------
+    (no compound expressions in this program)
+
+--- 4.9 Semantic errors and warnings ----------------------------------------
+  none
+  Detected errors include: undeclared / redeclared identifiers, type mismatches, invalid operands,
+  non-FLAG conditions, wrong argument count/types, ambiguous overloads, bad GIVE, STOP/SKIP outside
+  loops, CHOOSE label type/duplicate errors, indexing a non-array, constant index out of bounds,
+  whole-array assignment, VOID values in expressions.  Warnings: unused variables, shadowing,
+  unreachable statements, constant division by zero.

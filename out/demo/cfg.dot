@@ -1,0 +1,117 @@
+digraph CFG {
+  subgraph "cluster_square.NUM" {
+    label="square.NUM";
+    "square.NUM_B0" [shape=box, fontname="Consolas", label="B0\lt1 = x * x\lreturn t1\l"];
+  }
+  subgraph "cluster_square.REAL" {
+    label="square.REAL";
+    "square.REAL_B0" [shape=box, fontname="Consolas", label="B0\lt1 = x * x\lreturn t1\l"];
+  }
+  subgraph "cluster_factorial" {
+    label="factorial";
+    "factorial_B0" [shape=box, fontname="Consolas", label="B0\lif n > 1 goto L1\l"];
+    "factorial_B1" [shape=box, fontname="Consolas", label="B1\lreturn 1\l"];
+    "factorial_B2" [shape=box, fontname="Consolas", label="B2\lL1:\lt1 = n - 1\lparam t1\lt2 = call factorial, 1\lt3 = n * t2\lreturn t3\l"];
+    "factorial_B0" -> "factorial_B2";
+    "factorial_B0" -> "factorial_B1";
+  }
+  subgraph "cluster_sumArray" {
+    label="sumArray";
+    "sumArray_B0" [shape=box, fontname="Consolas", label="B0\ltotal = 0\li = 0\lt3 = 0\l"];
+    "sumArray_B1" [shape=box, fontname="Consolas", label="B1\lL2:\lif i >= size goto L4\l"];
+    "sumArray_B2" [shape=box, fontname="Consolas", label="B2\lt2 = arr[t3]\ltotal = total + t2\li = i + 1\lt3 = t3 + 4\lgoto L2\l"];
+    "sumArray_B3" [shape=box, fontname="Consolas", label="B3\lL4:\lreturn total\l"];
+    "sumArray_B0" -> "sumArray_B1";
+    "sumArray_B1" -> "sumArray_B3";
+    "sumArray_B1" -> "sumArray_B2";
+    "sumArray_B2" -> "sumArray_B1";
+  }
+  subgraph "cluster_bump" {
+    label="bump";
+    "bump_B0" [shape=box, fontname="Consolas", label="B0\lcounter = counter + 1\lreturn\l"];
+  }
+  subgraph "cluster_poly" {
+    label="poly";
+    "poly_B0" [shape=box, fontname="Consolas", label="B0\lt1 = x + y\lt3 = t1 * t1\lt4 = x - y\lt6 = t4 * t4\lp = t3 - t6\lq = t1 * 2\lt8 = p + q\lreturn t8\l"];
+  }
+  subgraph "cluster_classify" {
+    label="classify";
+    "classify_B0" [shape=box, fontname="Consolas", label="B0\lif a <= b goto L5\l"];
+    "classify_B1" [shape=box, fontname="Consolas", label="B1\lt5 = a * b\lr = t5 + 1\lgoto L6\l"];
+    "classify_B2" [shape=box, fontname="Consolas", label="B2\lL5:\lt5 = a * b\lr = t5 - 1\l"];
+    "classify_B3" [shape=box, fontname="Consolas", label="B3\lL6:\lt4 = r + t5\lreturn t4\l"];
+    "classify_B0" -> "classify_B2";
+    "classify_B0" -> "classify_B1";
+    "classify_B1" -> "classify_B3";
+    "classify_B2" -> "classify_B3";
+  }
+  subgraph "cluster_loopWork" {
+    label="loopWork";
+    "loopWork_B0" [shape=box, fontname="Consolas", label="B0\ls = 0\li = 0\lt2 = k * 3\lt6 = 0\l"];
+    "loopWork_B1" [shape=box, fontname="Consolas", label="B1\lL7:\lif i >= n goto L9\l"];
+    "loopWork_B2" [shape=box, fontname="Consolas", label="B2\lt3 = t2 + i\ldata[t6] = t3\lt5 = data[t6]\ls = s + t5\li = i + 1\lt6 = t6 + 4\lgoto L7\l"];
+    "loopWork_B3" [shape=box, fontname="Consolas", label="B3\lL9:\lreturn s\l"];
+    "loopWork_B0" -> "loopWork_B1";
+    "loopWork_B1" -> "loopWork_B3";
+    "loopWork_B1" -> "loopWork_B2";
+    "loopWork_B2" -> "loopWork_B1";
+  }
+  subgraph "cluster_grade" {
+    label="grade";
+    "grade_B0" [shape=box, fontname="Consolas", label="B0\lif marks < 85 goto L10\l"];
+    "grade_B1" [shape=box, fontname="Consolas", label="B1\lreturn \"A\"\l"];
+    "grade_B2" [shape=box, fontname="Consolas", label="B2\lL10:\lif marks < 70 goto L12\l"];
+    "grade_B3" [shape=box, fontname="Consolas", label="B3\lreturn \"B\"\l"];
+    "grade_B4" [shape=box, fontname="Consolas", label="B4\lL12:\lif marks < 50 goto L14\l"];
+    "grade_B5" [shape=box, fontname="Consolas", label="B5\lreturn \"C\"\l"];
+    "grade_B6" [shape=box, fontname="Consolas", label="B6\lL14:\lreturn \"F\"\l"];
+    "grade_B0" -> "grade_B2";
+    "grade_B0" -> "grade_B1";
+    "grade_B2" -> "grade_B4";
+    "grade_B2" -> "grade_B3";
+    "grade_B4" -> "grade_B6";
+    "grade_B4" -> "grade_B5";
+  }
+  subgraph "cluster_main" {
+    label="main";
+    "main_B0" [shape=box, fontname="Consolas", label="B0\lcounter = 0\lPI = 3.14159\lprimes[0] = 2\lprimes[4] = 3\lprimes[8] = 5\lprimes[12] = 7\lprimes[16] = 11\lprint \"Program: \"\lprint \"Oblion\"\lprint \"  initial: \"\lprint 'O'\lprintln\lprint \"age = \"\lprint 20\lprint \", height = \"\lprint 5.9\lprint \", active = \"\lprint TRUE\lprintln\lprint \"c = \"\lprint 16\lprint \", d = \"\lprint 169\lprint \", e = \"\lprint 1\lprint \", avg = \"\lprint 6.5\lprintln\lprint \"Eligible\"\lprintln\lprint \"a is greater than b and 5\"\lprintln\lprint \"logic works\"\lprintln\lprint \"Wednesday\"\lprintln\lprint \"Good\"\lprintln\lsum = 0\li = 1\l"];
+    "main_B1" [shape=box, fontname="Consolas", label="B1\lL32:\lif i > 5 goto L34\l"];
+    "main_B2" [shape=box, fontname="Consolas", label="B2\lsum = sum + i\li = i + 1\lgoto L32\l"];
+    "main_B3" [shape=box, fontname="Consolas", label="B3\lL34:\lprint \"FOR   sum 1..5 = \"\lprint sum\lprintln\ln = 1\l"];
+    "main_B4" [shape=box, fontname="Consolas", label="B4\lL35:\lif n >= 100 goto L36\l"];
+    "main_B5" [shape=box, fontname="Consolas", label="B5\ln = n * 2\lgoto L35\l"];
+    "main_B6" [shape=box, fontname="Consolas", label="B6\lL36:\lprint \"WHILE first power of 2 >= 100 = \"\lprint n\lprintln\lk = 0\l"];
+    "main_B7" [shape=box, fontname="Consolas", label="B7\lL37:\lk = k + 1\lif k == 2 goto L38\l"];
+    "main_B8" [shape=box, fontname="Consolas", label="B8\lcall bump, 0\l"];
+    "main_B9" [shape=box, fontname="Consolas", label="B9\lL38:\lif k < 5 goto L37\l"];
+    "main_B10" [shape=box, fontname="Consolas", label="B10\lprint \"DO-WHILE counter = \"\lprint counter\lprintln\lj = 0\lt13 = PI * 0.0\lt31 = 0\l"];
+    "main_B11" [shape=box, fontname="Consolas", label="B11\lL41:\lif j >= 6 goto L43\l"];
+    "main_B12" [shape=box, fontname="Consolas", label="B12\lt10 = j * j\lt11 = (REAL) t10\lt14 = t11 + t13\lt15 = (NUM) t14\lscores[t31] = t15\lj = j + 1\lt31 = t31 + 4\lgoto L41\l"];
+    "main_B13" [shape=box, fontname="Consolas", label="B13\lL43:\lprint \"scores[5] = \"\lt16 = scores[20]\lprint t16\lprint \", sum(primes) = \"\lparam &primes\lparam 5\lt17 = call sumArray, 2\lprint t17\lprintln\lprint \"square(7) = \"\lparam 7\lt18 = call square.NUM, 1\lprint t18\lprint \", square(1.5) = \"\lparam 1.5\lt19 = call square.REAL, 1\lprint t19\lprintln\lprint \"factorial(6) = \"\lparam 6\lt20 = call factorial, 1\lprint t20\lprintln\lprint \"grade(77) = \"\lparam 77\lt21 = call grade, 1\lprint t21\lprintln\lprint \"poly(5, 2) = \"\lparam 5\lparam 2\lt22 = call poly, 2\lprint t22\lprint \", classify(4, 3) = \"\lparam 4\lparam 3\lt23 = call classify, 2\lprint t23\lprint \", loopWork(5, 2) = \"\lparam 5\lparam 2\lt24 = call loopWork, 2\lprint t24\lprintln\lline = \"\"\lp = 0\lt32 = 0\l"];
+    "main_B14" [shape=box, fontname="Consolas", label="B14\lL44:\lif p >= 5 goto L46\l"];
+    "main_B15" [shape=box, fontname="Consolas", label="B15\lt26 = primes[t32]\lt27 = (TEXT) t26\lt28 = concat line, t27\lline = concat t28, \" \"\lp = p + 1\lt32 = t32 + 4\lgoto L44\l"];
+    "main_B16" [shape=box, fontname="Consolas", label="B16\lL46:\lprint \"primes: \"\lprint line\lprintln\lprint \"area of circle r=2: \"\lparam 2.0\lt29 = call square.REAL, 1\lt30 = PI * t29\lprint t30\lprintln\lreturn\l"];
+    "main_B0" -> "main_B1";
+    "main_B1" -> "main_B3";
+    "main_B1" -> "main_B2";
+    "main_B2" -> "main_B1";
+    "main_B3" -> "main_B4";
+    "main_B4" -> "main_B6";
+    "main_B4" -> "main_B5";
+    "main_B5" -> "main_B4";
+    "main_B6" -> "main_B7";
+    "main_B7" -> "main_B9";
+    "main_B7" -> "main_B8";
+    "main_B8" -> "main_B9";
+    "main_B9" -> "main_B7";
+    "main_B9" -> "main_B10";
+    "main_B10" -> "main_B11";
+    "main_B11" -> "main_B13";
+    "main_B11" -> "main_B12";
+    "main_B12" -> "main_B11";
+    "main_B13" -> "main_B14";
+    "main_B14" -> "main_B16";
+    "main_B14" -> "main_B15";
+    "main_B15" -> "main_B14";
+  }
+}

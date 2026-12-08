@@ -1,0 +1,18 @@
+// errors_lexical.on - every line below contains a LEXICAL error
+OBLION LexErrors {
+    MAIN {
+        NUM price = 25 @ 3;             // illegal character '@'
+        NUM 9lives = 9;                 // identifier cannot start with a digit
+        REAL bad = 3.;                  // malformed REAL literal (digit expected after '.')
+        REAL exp = 1.5e+;               // malformed exponent
+        LETTER e1 = '';                 // empty LETTER literal
+        LETTER e2 = 'ab';               // more than one character
+        TEXT s = "no closing quote;     // unterminated TEXT literal
+        NUM big = 99999999999;          // NUM literal out of range
+        FLAG f = TRUE & FALSE;          // single '&' (did you mean && / AND?)
+        TEXT esc = "bad \q escape";     // invalid escape sequence
+        NUM averyveryveryverylongidentifiername = 1;   // identifier longer than 31 characters
+        SHOW(price # 2);                // illegal character '#'
+    }
+}
+/* this comment is never closed

@@ -1,0 +1,79 @@
+# ==========================================================================
+#  OBLION language grammar (BNF)
+#  - non-terminals: lower-case names that appear on a left-hand side
+#  - terminals: token names exactly as produced by the scanner
+#      id num_lit real_lit char_lit str_lit, keywords (IF, NUM, ...),
+#      operators and delimiters ( + - * / ( ) { } ; ... )
+#  - eps denotes the empty string
+#  This is the "natural" grammar (left recursive, not left factored).
+#  The compiler transforms it automatically for LL(1) parsing and uses it
+#  unchanged for LR(0) / SLR(1) / CLR(1) / LALR(1) parsing.
+# ==========================================================================
+
+program         -> OBLION id { global_list main_block }
+global_list     -> global_list global_item | eps
+global_item     -> var_decl | func_decl
+main_block      -> MAIN block
+
+func_decl       -> FUNC ret_type id ( param_opt ) block
+ret_type        -> type | VOID
+type            -> NUM | REAL | LETTER | TEXT | FLAG
+param_opt       -> param_list | eps
+param_list      -> param_list , param | param
+param           -> type id | type id [ ]
+
+var_decl        -> type declarator_list ;
+declarator_list -> declarator_list , declarator | declarator
+declarator      -> id | id = expr | id [ num_lit ] | id [ num_lit ] = { expr_list }
+
+block           -> { stmt_list }
+stmt_list       -> stmt_list stmt | eps
+stmt            -> var_decl
+                 | id ( arg_opt ) ;
+                 | id asg_op expr ;
+                 | id [ expr ] asg_op expr ;
+                 | id ++ ;
+                 | id -- ;
+                 | if_stmt
+                 | switch_stmt
+                 | while_stmt
+                 | do_stmt
+                 | for_stmt
+                 | GIVE expr ;
+                 | GIVE ;
+                 | STOP ;
+                 | SKIP ;
+                 | SHOW ( expr_list ) ;
+                 | ASK ( lvalue_list ) ;
+                 | block
+asg_op          -> = | += | -= | *= | /= | %=
+
+if_stmt         -> IF ( expr ) stmt | IF ( expr ) stmt ELSE stmt
+switch_stmt     -> CHOOSE ( expr ) { case_list default_opt }
+case_list       -> case_list case_clause | eps
+case_clause     -> OPTION case_label : stmt_list
+case_label      -> num_lit | char_lit | - num_lit
+default_opt     -> OTHERWISE : stmt_list | eps
+while_stmt      -> WHILE ( expr ) stmt
+do_stmt         -> DO stmt WHILE ( expr ) ;
+for_stmt        -> FOR ( for_init ; expr ; for_update ) stmt
+for_init        -> type declarator_list | id asg_op expr | id [ expr ] asg_op expr | id ++ | id -- | eps
+for_update      -> id asg_op expr | id [ expr ] asg_op expr | id ++ | id -- | eps
+lvalue_list     -> lvalue_list , lvalue | lvalue
+lvalue          -> id | id [ expr ]
+
+arg_opt         -> expr_list | eps
+expr_list       -> expr_list , expr | expr
+expr            -> expr OR and_expr | and_expr
+and_expr        -> and_expr AND eq_expr | eq_expr
+eq_expr         -> eq_expr eq_op rel_expr | rel_expr
+eq_op           -> == | !=
+rel_expr        -> add_expr rel_op add_expr | add_expr
+rel_op          -> < | <= | > | >=
+add_expr        -> add_expr add_op mul_expr | mul_expr
+add_op          -> + | -
+mul_expr        -> mul_expr mul_op unary | unary
+mul_op          -> * | / | %
+unary           -> - unary | + unary | NOT unary | primary
+primary         -> id | id [ expr ] | id ( arg_opt ) | ( expr ) | literal | type ( expr )
+literal         -> num_lit | real_lit | char_lit | str_lit | TRUE | FALSE

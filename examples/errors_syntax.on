@@ -1,0 +1,21 @@
+// errors_syntax.on - SYNTAX errors; the parser reports each one and recovers (panic mode)
+OBLION SynErrors {
+    FUNC NUM twice(NUM x) {
+        GIVE x * 2                      // missing ';'
+    }
+
+    MAIN {
+        NUM a = 5;
+        NUM b = (a + 3;                 // missing ')'
+        IF a > 3 { SHOW("big"); }       // missing '(' after IF
+        WHILE (a < 10) a++              // missing ';'
+        FOR (NUM i = 0; i < 3) { }      // missing second ';' in FOR header
+        a == 4;                         // '==' where an assignment was expected
+        NUM c = a < b < 3;              // relational operators are non-associative
+        CHOOSE (a) {
+            OPTION x: SHOW("x");        // OPTION label must be a constant
+        }
+        ELSE SHOW("orphan");            // ELSE without IF
+        SHOW("after errors");
+    }
+}
